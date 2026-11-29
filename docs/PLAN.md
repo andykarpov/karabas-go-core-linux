@@ -123,3 +123,17 @@ OpenSBI v1.6 generic rv32 (собран кросс-gcc buildroot: в Ubuntu то
 - Значит, место под нашу обвязку (kg_mcu, hdmi_tx, OSD, видео из SRAM, PS/2, kgblk) есть: ~9.5k LUT. Запас по
   частоте маленький (0.38 ns): с обвязкой возможно придётся 75 MHz (VCO 750 от 50 MHz, как doom / maximite).
 - Загрузка без BIOS: MCU кладёт Image / dtb / opensbi / initramfs по адресам boot.json и отпускает сброс CPU.
+
+### Ф0.2b тощий rootfs (2026-11-29)
+
+`src/br/configs/karabas_linux_defconfig` (upstream + musl 1.2.6, без pppd / openssl), сборка 1 ч 11 мин.
+
+- rootfs.cpio **2.1 MB** (gz 1.15 MB) вместо 11.1 MB; Image тот же 8.9 MB (ядро ещё не урезано).
+- qemu: `-m 36M` (= наши 32 MB) — Memory 21812K/32768K available, login за 3 с, после входа
+  `free`: total 23.7 MB, **free 17.4 MB**, available 16.6 MB. Грузится даже `-m 32M` (= 28 MB).
+- Вывод: 32 MB хватает с запасом; урезание ядра (Ф1) даст ещё ~2–3 MB.
+
+## Итог Ф0
+
+Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80 MHz на -2, ядро + musl-rootfs работают на ISA
+нашего CPU в 32 MB. Ф1 — по схеме «B с раскладкой LiteX» (выше), Mini G, загрузка файлом с SD.
