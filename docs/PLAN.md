@@ -137,3 +137,21 @@ OpenSBI v1.6 generic rv32 (собран кросс-gcc buildroot: в Ubuntu то
 
 Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80 MHz на -2, ядро + musl-rootfs работают на ISA
 нашего CPU в 32 MB. Ф1 — по схеме «B с раскладкой LiteX» (выше), Mini G, загрузка файлом с SD.
+
+## Ф1 — Mini G (2026-11-29, ветка f1-minig)
+
+- RTL: `lx_soc.v` (кластер VexRiscv-SMP с вектором сброса 0x40f00000, декодер Wishbone, арбитр SDRAM CPU / загрузчик,
+  сброс CPU до первой загрузки ядра), `lx_sdram.v` (mm_sdram с burst 64 B = 32 READ), `lx_uart.v` (регистры liteuart,
+  события уровнем, байты ↔ порт 0 kg_mcu2), `lx_video.v` (640x480, тёмно-синее поле пока CPU работает), `lx_audio.v`
+  (АЦП → DAC / HDMI, пики в MCU), `karabas_minig_top.v` (из core-maximite). DTS `src/dts/karabas.dts` (75 MHz).
+- Быстрый тест `src/sim/run_sbi.sh` (4 с): OpenSBI в Verilator, dtb через загрузчик, заглушка получает a1 = 0x40ef0000.
+  С настоящим ядром (`--pre build/linux.img@0`) за 31.6 M тактов (1.5 мин) доходит до `Memory: 21364K/32768K`.
+- Сборка Mini G (map -t 2): **6 845 LUT (45 %), 2 937 slices (78 %), 6 RAMB16, 4 DSP, тайминги на 75 MHz сходятся.**
+- Образ: initramfs встроен в Image (`BR2_TARGET_ROOTFS_INITRAMFS`), `make image` → `build/linux.img` 10.1 MB;
+  linux.kg 1 MB (OpenSBI + dtb в roms).
+- **Плата (Mini G, 2026-11-29): Linux грузится.** /linux/linux.img по автозагрузке FL, `buildroot login:` на USB CDC
+  (-if02), вход root, `uname`: Linux 6.12.0 riscv32, cpuinfo rv32ima_zicsr_zifencei sv32, `free`: 23.2 MB total,
+  17.6 MB free. dmesg: Run /init на 5.8 с, liteuart на прерывании (irq 12), clocksource riscv 75 MHz.
+- Известное: USB CDC платы переподключается каждые несколько секунд (как у других ядер с активной SDRAM: sega,
+  archie), байты при этом иногда теряются; `src/tools/serial_log.py` переоткрывает порт. Загрузочный лог до /init
+  на консоль не попал (ядро грузилось до того, как подключился логгер; буфер порта 256 байт).
