@@ -4,6 +4,7 @@
 #   make minig-report    LUTs, slices, block RAMs and the timing result of the last build
 #   make rom             the ROMs of the .kg: roms/karabas.dtb (dts/karabas.dts), roms/fw_jump.bin (OpenSBI of BR_OUT)
 #   make image           ../build/linux.img = the Image of BR_OUT (initramfs built in), for /linux/linux.img on the SD card
+#   make disk            ../build/root.img = the ext4 rootfs of BR_OUT, for /linux/root.img (the OSD item Disk)
 #   make clean           the intermediate files (not the .bin / .kg files)
 #
 # Inputs per board: karabas_<board>.prj (the shared modules as "../modules/rtl/...", rtl/), .xst, .ut, .ucf.
@@ -31,7 +32,7 @@ PAR = -ol high -xe c -mt 4
 
 INCLUDES = $(wildcard ../modules/rtl/mcu/*.vh)
 
-.PHONY: all clean rom image $(BOARDS) $(BOARDS:=-xst) $(BOARDS:=-impl) $(BOARDS:=-core) $(BOARDS:=-report)
+.PHONY: all clean rom image disk $(BOARDS) $(BOARDS:=-xst) $(BOARDS:=-impl) $(BOARDS:=-core) $(BOARDS:=-report)
 
 all: $(BOARDS)
 
@@ -50,6 +51,10 @@ roms/fw_jump.bin: $(BR_OUT)/images/fw_jump.bin
 image: $(BR_OUT)/images/Image
 	mkdir -p ../build
 	cp $< ../build/linux.img
+
+disk: $(BR_OUT)/images/rootfs.ext4
+	mkdir -p ../build
+	cp $< ../build/root.img
 
 define board
 SRC_$(1) := $$(call prj_src,karabas_$(1).prj)
