@@ -58,4 +58,30 @@
 
 ## Замеры Ф0
 
-(заполняется)
+### Ф0.1 XST CPU (2026-11-29)
+
+`src/rtl/vexriscv_smp/xst_alone.sh`, кластер `Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm` один, xc6slx25-2,
+Speed: **4866 LUT (32 %), 3630 FF, 4 RAMB16, 4 DSP48A1, оценка XST 91 MHz** (критический путь dataCache stageB →
+CSR sstatus). LiteX для mini_spartan6 сам сгенерировал вариант `_Hb1` того же кластера (sbt).
+
+### Ф0.2 buildroot (2026-11-29)
+
+Buildroot 2026.02.3 + BR2_EXTERNAL linux-on-litex-vexriscv 25a4a02, defconfig `litex_vexriscv_defconfig` как есть
+(у mini_spartan6 сгенерированный defconfig совпадает с ним) + фрагмент ядра `src/br/linux-qemu.fragment` (8250).
+glibc 2.42, gcc 14.3, Linux 6.12, OpenSBI 1.3.1 (litex). Сборка 1 ч 25 мин (nice 19, -j3, хост загружен).
+
+- Image **8.9 MB** (код 6.8 MB), rootfs.cpio.gz **5.1 MB** (11.1 MB распакованный: glibc 3.3 MB, libm 1.3 MB,
+  openssl + pppd ~5 MB), fw_jump.bin 258 KB.
+
+### Ф0.3 qemu (2026-11-29)
+
+`src/tools/qemu_boot.sh`: `qemu-system-riscv32 -M virt`, CPU rv32ima (C / F / D / Zb* / Zfa выключены),
+OpenSBI v1.6 generic rv32 (собран кросс-gcc buildroot: в Ubuntu только rv64, xPack bare-metal не умеет PIE).
+
+- **Приглашение `login:` через 4 с** (TCG) — ISA и ядро годятся.
+- В qemu ядро rv32 грузится на +4 MB (выравнивание), эти 4 MB Linux не видит, поэтому `-m 36M` ≈ наши 32 MB
+  (у LiteX ядро с самого начала SDRAM, OpenSBI 512 KB сверху): Memory 17956K/32768K available, 14.4 MB reserved
+  (ядро + initrd). Грузится, но initramfs 11 MB съедает почти всё.
+- `-m 32M` в qemu (= 28 MB) — паника OOM при распаковке initramfs.
+- Вывод: для 32 MB нужен тощий rootfs (musl или uclibc, без openssl / pppd, ~2–3 MB), ядро урезать под нашу
+  плату (без liteeth / mmc / i2c / spi / pwm / hwmon, без SMP); в Ф3 root на SD освобождает память под initramfs.
