@@ -10,10 +10,11 @@
  audio), clk_hdmi / clk_hdmi_n 125 MHz (the serialiser), clk_8 8.33 MHz (FT_CLK_OUT).
 
  Memory: everything in the SDRAM (lx_soc: Image at 0 from the FL item Kernel, the DTB and OpenSBI from the
- ROMs of the .kg); the SRAM is unused in Ф1 (Ф2: the frame of the text console).
- Video (Ф1): lx_video (the 640 x 480 timing, a dark field while the CPU runs), the OSD of link v2 over it,
- HDMI. Syncs negative.
- Console: port 0 of kg_mcu2 (the USB serial) <-> lx_uart (liteuart registers).
+ ROMs of the .kg); the frame of the text console in block RAM (lx_fb); the SRAM is unused.
+ Video: lx_video (640 x 480 x 1 bit of lx_fb = the Linux simple-framebuffer, fbcon on tty1), the OSD of link v2
+ over it, HDMI. Syncs negative.
+ Console: port 0 of kg_mcu2 (the USB serial) <-> lx_uart (liteuart registers, ttyLXU0); the keyboard: the PS/2
+ set 2 bytes of kg_mcu2 (PS2_KIND 0; the XT bytes of each key, kind 1, are dropped) -> lx_ps2 (altera_ps2 + atkbd).
  The base set of the board: the ADC (PCM1808: the line in and the SAM2695) -> PCM5102 and HDMI (48 kHz),
  the peaks of the mix to the mcu (AUX), MIDI_TX idle (1: no MIDI device yet), FT_CLK_OUT 8.33 MHz.
  No tape: TAPE_OUT 0, no tape monitor.
@@ -123,7 +124,7 @@ assign UART_CTS = 1'bz;
 assign TAPE_OUT = 1'b0;
 assign MIDI_TX = 1'b1;
 
-// the SRAM: unused in Ф1 (not selected)
+// the SRAM: unused (not selected)
 assign MA = 21'd0;
 assign MD = 16'bz;
 assign MWR_N = 2'b11;
@@ -288,6 +289,8 @@ generate
 endgenerate
 
 wire cpu_run, kernel_loaded;
+wire [13:0] fb_vadr;
+wire [31:0] fb_vdat;
 
 lx_soc soc (
 	.clk(clk_sys),
@@ -296,6 +299,8 @@ lx_soc soc (
 	.ld_ready(ld_ready),
 	.con_in_data(port_out_data[7:0]), .con_in_wr(port_out_wr[0]), .con_in_ready(con_in_ready),
 	.con_out_data(con_out_data), .con_out_wr(con_out_wr), .con_out_full(port_in_full[0]),
+	.kbd_code(ps2_code), .kbd_wr(ps2_wr & ~ps2_kind),   // set 2 bytes only (the firmware sends XT bytes too)
+	.clk_pix(clk_pix), .fb_vadr(fb_vadr), .fb_vdat(fb_vdat),
 	.cpu_run(cpu_run), .kernel_loaded(kernel_loaded),
 	.sdr_a(SDR_A), .sdr_ba(SDR_BA), .sdr_dq_i(SDR_DQ), .sdr_dq_o(sdr_dq_o), .sdr_dq_oe_n(sdr_dq_oe_n),
 	.sdr_dqm(SDR_DQM), .sdr_ras_n(SDR_RAS_N), .sdr_cas_n(SDR_CAS_N), .sdr_we_n(SDR_WE_N)
@@ -306,7 +311,7 @@ lx_soc soc (
 wire [23:0] vid_rgb;
 wire vid_hs, vid_vs, vid_de;
 lx_video video (
-	.clk_pix(clk_pix), .show(cpu_run),
+	.clk_pix(clk_pix), .show(cpu_run), .fb_adr(fb_vadr), .fb_dat(fb_vdat),
 	.rgb(vid_rgb), .hs(vid_hs), .vs(vid_vs), .de(vid_de)
 );
 
