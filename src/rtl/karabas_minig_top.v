@@ -13,6 +13,7 @@
  ROMs of the .kg); the frame of the text console in block RAM (lx_fb); the SRAM is unused.
  Video: lx_video (640 x 480 x 1 bit of lx_fb = the Linux simple-framebuffer, fbcon on tty1), the OSD of link v2
  over it, HDMI. Syncs negative.
+ Disk: slot 1 of the file mounter (OSD item Disk, /linux/root.img) <-> lx_blk (kgblk driver).
  Console: port 0 of kg_mcu2 (the USB serial) <-> lx_uart (liteuart registers, ttyLXU0); the keyboard: the PS/2
  set 2 bytes of kg_mcu2 (PS2_KIND 0; the XT bytes of each key, kind 1, are dropped) -> lx_ps2 (altera_ps2 + atkbd).
  The base set of the board: the ADC (PCM1808: the line in and the SAM2695) -> PCM5102 and HDMI (48 kHz),
@@ -210,13 +211,20 @@ wire con_in_ready, con_out_wr;
 wire [7:0] con_out_data;
 wire [23:0] matrix_cmd;
 wire matrix_cmd_wr;
+// the disk (lx_blk): slot 1 of the file mounter
+wire [7:0] sdc_img_mounted, img_wp, sdc_byte_in_data, sdc_byte_out_data;
+wire [63:0] sdc_img_size;
+wire [31:0] sdc_sector;
+wire [8:0] sdc_byte_addr;
+wire sdc_rd, sdc_wr, sdc_busy, sdc_done, sdc_error, sdc_byte_in_strobe;
 
 kg_mcu2 #(
 	.SW_N(1),
 	.CS_FILTER(3),
 	.CAPS(16'h0010),     // bit 4: the core drives LD_READY
 	.ENABLE_OSD(1),
-	.ENABLE_IMG(0),      // Ф3: the root file system image (kgblk)
+	.ENABLE_IMG(1),      // slot 1: the disk image (lx_blk, kgblk), OSD item Disk (slot 0 is the FL item Kernel)
+	.IMG_OUT_LATENCY(2), // the sector buffer of lx_blk
 	.ENABLE_RTC(0),      // Ф4
 	.ENABLE_PORTS(4'b0001), // port 0: the USB serial = the console
 	.PORT_IN_AW(8),      // 256 bytes to the host (the boot log goes out at the CPU's pace)
@@ -251,10 +259,10 @@ kg_mcu2 #(
 	.OSD_FG(osd_fg), .OSD_BG(osd_bg), .OSD_ALPHA(osd_alpha), .OSD_PX(osd_px), .OSD_PY(osd_py),
 	.OSD_PW(osd_pw), .OSD_PH(osd_ph), .OSD_PLACE(osd_place), .OSD_ZOOM(osd_zoom),
 
-	.SDC_IMG_MOUNTED(), .SDC_IMG_SIZE(), .SDC_RD(8'd0), .SDC_WR(8'd0),
-	.SDC_SECTOR(32'd0), .SDC_BUSY(), .SDC_DONE(), .SDC_ERROR(), .SDC_SLOT(),
-	.SDC_BYTE_IN_STROBE(), .SDC_BYTE_ADDR(), .SDC_BYTE_IN_DATA(),
-	.SDC_BYTE_OUT_DATA(8'd0), .IMG_WP(), .IMG_PHYS_WR(), .IMG_PHYS(), .IMG_FLUSH(),
+	.SDC_IMG_MOUNTED(sdc_img_mounted), .SDC_IMG_SIZE(sdc_img_size), .SDC_RD({ 6'd0, sdc_rd, 1'b0 }), .SDC_WR({ 6'd0, sdc_wr, 1'b0 }),
+	.SDC_SECTOR(sdc_sector), .SDC_BUSY(sdc_busy), .SDC_DONE(sdc_done), .SDC_ERROR(sdc_error), .SDC_SLOT(),
+	.SDC_BYTE_IN_STROBE(sdc_byte_in_strobe), .SDC_BYTE_ADDR(sdc_byte_addr), .SDC_BYTE_IN_DATA(sdc_byte_in_data),
+	.SDC_BYTE_OUT_DATA(sdc_byte_out_data), .IMG_WP(img_wp), .IMG_PHYS_WR(), .IMG_PHYS(), .IMG_FLUSH(),
 	.FDD_CHNG_WR(), .FDD_CHNG(),
 	.BK_MOUNT(1'b0), .BK_FLUSHED(), .BK_SLOT(3'd1), .BK_SIZE(32'd0), .BK_KIND(8'd0), .BK_RESULT(),
 	.FDD_CHNG_REQ(1'b0), .FDD_CHNG_DS(2'd0), .IMG_ACTIVE(),
@@ -299,6 +307,10 @@ lx_soc soc (
 	.ld_ready(ld_ready),
 	.con_in_data(port_out_data[7:0]), .con_in_wr(port_out_wr[0]), .con_in_ready(con_in_ready),
 	.con_out_data(con_out_data), .con_out_wr(con_out_wr), .con_out_full(port_in_full[0]),
+	.sdc_img_mounted(sdc_img_mounted[1]), .sdc_img_size(sdc_img_size), .img_wp(img_wp[1]), .sdc_rd(sdc_rd), .sdc_wr(sdc_wr),
+	.sdc_sector(sdc_sector), .sdc_busy(sdc_busy), .sdc_done(sdc_done), .sdc_error(sdc_error),
+	.sdc_byte_in_strobe(sdc_byte_in_strobe), .sdc_byte_addr(sdc_byte_addr), .sdc_byte_in_data(sdc_byte_in_data),
+	.sdc_byte_out_data(sdc_byte_out_data),
 	.kbd_code(ps2_code), .kbd_wr(ps2_wr & ~ps2_kind),   // set 2 bytes only (the firmware sends XT bytes too)
 	.clk_pix(clk_pix), .fb_vadr(fb_vadr), .fb_vdat(fb_vdat),
 	.cpu_run(cpu_run), .kernel_loaded(kernel_loaded),

@@ -2,6 +2,7 @@
  * Karabas Go / Mini / Mini G: the Linux SoC of src/rtl/lx_soc.v (docs/PLAN.md Ф1).
  * From the DTS LiteX generates for linux-on-litex-vexriscv (litex_json2dts_linux), cut to what lx_soc has:
  * no soc_controller / leds / mmc; clk_sys 75 MHz; initramfs built into the Image (no initrd).
+ * Ф3: the disk of lx_blk (kgblk driver, src/br/linux-patches).
  * Ф2: the frame of lx_fb (simple-framebuffer mono1, fbcon on tty1) and the keyboard of lx_ps2 (altera_ps2 + atkbd).
  * The kernel messages go to both consoles; /dev/console (the last console=) is the serial one: its getty is
  * buildroot's, the one of tty1 comes from src/br/board/post-build.sh.
@@ -116,6 +117,12 @@
                 compatible = "altr,ps2-1.0";
                 reg = <0xf0002000 0x8>;
                 interrupts = <2>;
+            };
+
+            kgblk0: disk@f0003000 {
+                compatible = "karabas,blk";
+                reg = <0xf0003000 0x1000>;
+                interrupts = <3>;
             };
 
             liteuart0: serial@f0001000 {
