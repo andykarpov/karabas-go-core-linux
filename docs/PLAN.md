@@ -51,8 +51,10 @@
     timebase = clk_sys), CLINT, PLIC, liteuart; bootargs `console=liteuart earlycon=liteuart,0xf0001000`.
 - `mm_sdram` читает строку 32 B (16 полуслов); у кластера строка 64 B → параметр длины burst (32 полуслова).
 - Частота: 75 MHz (VCO 750, как maximite: 25 MHz пиксели, 125 MHz HDMI), а не 80. timebase и делители — от 75.
-- Загрузка образов (≈ Image 7–9 MB + initramfs 2–5 MB + dtb + opensbi): как именно (ROM в .kg, FL-файл с SD
-  или автозагрузка) — вопрос к пользователю в начале Ф1.
+- **Загрузка (решение пользователя 2026-11-29): файл на SD + автозагрузка.** В .kg (`roms`) только OpenSBI и
+  dtb (килобайты); ядро — один файл `/linux/linux.img` на SD, пункт OSD `FL` с `"autoload": true` (как WAD в doom),
+  сменить можно из OSD. Образ — ассет релиза, не в git. Мой план для формата: initramfs встроен в Image
+  (CONFIG_INITRAMFS_SOURCE), тогда файл один и адрес initrd в DT не нужен.
 
 ## Фазы
 
