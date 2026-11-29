@@ -1,0 +1,139 @@
+# Linux для Karabas Go / Mini / Mini G — план
+
+## Цель
+
+Настоящий Linux (ядро с MMU) на софт-CPU RISC-V в XC6SLX25, userland из buildroot (busybox, musl/uclibc),
+текстовая консоль: сначала через USB CDC, потом на экране (HDMI / VGA) с USB-клавиатурой. Без GUI.
+
+## Исходные данные (2026-11-29)
+
+- Плата: XC6SLX25 (~15k LUT6, 52 RAMB16), SDRAM 32 MB (16 бит), SRAM 4 MB (асинхронная, своя шина),
+  RP2040 (kg_mcu: клавиатура / мышь, файлы с SD через FL и img_sdc, RTC, USB CDC), ESP32 на Go и Mini G.
+- **linux-on-litex-vexriscv** (litex-hub, BSD-2, 25a4a02 от 2026-11-23): Linux 6.12 + OpenSBI 1.3.1 (форк litex-hub,
+  платформа `litex/vexriscv`) + buildroot на **VexRiscv-SMP**, вариант `linux` (rv32ima, без C и FPU, ABI ilp32).
+  Требования README: 32 MB RAM и UART.
+- Среди готовых плат есть **MiniSpartan6** (`scarabhardware_minispartan6`): Spartan-6 LX25 + SDRAM AS4C16M16 32 MB
+  (16 бит, как у нас), sys_clk 80 MHz, GENSDRPHY 1:1, L2 2 KB, память по Wishbone. По сути это наша конфигурация.
+  Для неё берётся готовый Verilog `VexRiscvLitexSmpCluster_Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm`
+  (pythondata-cpu-vexriscv_smp 0b753ec): 1 ядро, I$ / D$ 4 KB, TLB 4+4, вся память через шину `peripheral`
+  (Wishbone), CLINT и PLIC внутри кластера. sbt не нужен.
+- Карта загрузки (images/boot_ram0.json): Image 0x40000000, dtb 0x40ef0000, opensbi 0x40f00000,
+  rootfs.cpio.gz 0x41000000 (main_ram = SDRAM с 0x40000000).
+- Донор по плате: core-doom (VexRiscv + SDRAM с заполнением строк кэша, загрузка 15 MB через FL ~25 с = 0.6 MB/s,
+  кадр в SRAM, сектора SD через img_sdc, `mktops.py` для Go / Mini).
+
+## Решения (Claude, пока не подтверждены пользователем)
+
+- **Вариант A (гибрид)**: SoC вокруг VexRiscv-SMP генерирует LiteX (CPU, контроллер SDRAM, CSR, UART, таймер) —
+  **разово**, сгенерированный Verilog коммитится в репо; LiteX не участвует в `make minig`. Вокруг — наш top
+  с kg_mcu, hdmi_tx, OSD. Если LiteX под ISE не пойдёт — вариант B (свой SoC), но с раскладкой CSR LiteX,
+  чтобы подошли штатные драйверы ядра и DTS.
+- Загрузка: Image + dtb + opensbi + initramfs через FL в SDRAM, CPU в сбросе до конца загрузки, затем старт
+  с OpenSBI (LiteX BIOS не нужен или минимальный в ROM).
+- Консоль: liteuart → kg_mcu → USB CDC. Экран: `simple-framebuffer` в SRAM + fbcon. Клавиатура: регистр,
+  совместимый с `altera_ps2` (serio) → atkbd. Диск: свой маленький драйвер `kgblk` поверх img_sdc.
+- Buildroot 2026.02.3 (LTS) + BR2_EXTERNAL из linux-on-litex-vexriscv, toolchain внутренний (готового rv32ima ilp32
+  нет: Bootlin даёт только ilp32d с C).
+
+### Изменение после Ф0.4 (2026-11-29, Claude): вариант «B с раскладкой LiteX»
+
+- LiteDRAM (контроллер SDRAM LiteX) инициализирует SDRAM **программно** (`sdram_init()` в BIOS через DFII):
+  без BIOS SoC Ф0.4 не стартовал бы. Вместо LiteDRAM берём **наш `mm_sdram`** (core-maximite / core-doom):
+  сам инициализируется, Wishbone-слейв с burst-чтением строки кэша (CTI 010), проверен на платах, и в mm_soc
+  к нему уже подключён загрузчик FL (байты с LD_READY, CPU в сбросе на время загрузки).
+- Из LiteX берём только **кластер VexRiscv-SMP** (Verilog, сгенерирован sbt; внутри CPU + CLINT + PLIC, вся память
+  через одну Wishbone-шину `peripheral`), вектор сброса 0x40f00000. Остальное — своё и маленькое:
+  - декодер Wishbone: 0x40000000..0x41ffffff → mm_sdram (32 MB), 0xf0001000 → UART;
+  - `kg_liteuart`: регистры как у liteuart LiteX (rxtx 0x00, txfull 0x04, rxempty 0x08, ev_status 0x0c,
+    ev_pending 0x10, ev_enable 0x14, txempty 0x18, rxfull 0x1c; прерывание PLIC 1) — штатный драйвер ядра
+    `litex,liteuart`; байты ↔ порт 0 kg_mcu2 (USB CDC), без последовательной линии;
+  - DTS пишем руками из сгенерированного LiteX (`build/karabas_ms6/*.dts`): память, cpu (rv32ima, sv32,
+    timebase = clk_sys), CLINT, PLIC, liteuart; bootargs `console=liteuart earlycon=liteuart,0xf0001000`.
+- `mm_sdram` читает строку 32 B (16 полуслов); у кластера строка 64 B → параметр длины burst (32 полуслова).
+- Частота: 75 MHz (VCO 750, как maximite: 25 MHz пиксели, 125 MHz HDMI), а не 80. timebase и делители — от 75.
+- **Загрузка (решение пользователя 2026-11-29): файл на SD + автозагрузка.** В .kg (`roms`) только OpenSBI и
+  dtb (килобайты); ядро — один файл `/linux/linux.img` на SD, пункт OSD `FL` с `"autoload": true` (как WAD в doom),
+  сменить можно из OSD. Образ — ассет релиза, не в git. Мой план для формата: initramfs встроен в Image
+  (CONFIG_INITRAMFS_SOURCE), тогда файл один и адрес initrd в DT не нужен.
+
+## Фазы
+
+- **Ф0 — замеры без железа** (ветка `f0-measure`):
+  - Ф0.1 XST кластера VexRiscv-SMP на xc6slx25-2: LUT / RAMB16 / Fmax.
+  - Ф0.2 buildroot: toolchain, ядро 6.12, OpenSBI, rootfs; размеры Image / initramfs.
+  - Ф0.3 быстрый тест того же ядра и initramfs в `qemu-system-riscv32 -M virt -m 32M` без C / F / D
+    (проверка ISA и того, что 32 MB хватает; DT и драйверы другие).
+  - Ф0.4 LiteX-SoC под xc6slx25 (ISE): генерация Verilog, XST + PAR SoC без наших модулей, тайминги на 80 MHz.
+  - ~~Ф0.5 загрузка Linux в Verilator~~ — пропущена (пользователь 2026-11-29: «сразу Ф1»); к симуляции
+    возвращаемся, только если на плате не взлетит.
+- **Ф1 — Mini G**: наш top (базовый набор плат: пики звука в MCU, tape in/out, MIDI_TX, ADC, FT_CLK_OUT всегда),
+  загрузка через FL, shell по USB CDC. map -t 2.
+- **Ф2 — экран и клавиатура**: simplefb в SRAM через hdmi_tx, fbcon, клавиатура PS/2 → atkbd, OSD поверх.
+- **Ф3 — диск**: `kgblk` поверх img_sdc, постоянный ext4-root в файле-образе на SD.
+- **Ф4 — RTC и прочее**: часы из kg_mcu; сеть через ESP32 (SLIP) на Go / Mini G — по желанию.
+- **Ф5 — Go / Mini**, релиз.
+
+## Лицензии
+
+Ядро, busybox и buildroot — GPL: в .kg с ядром и rootfs нужны исходники / `make legal-info`. Решение по формату
+релиза (бинарь rootfs в .kg или отдельный ассет) — за пользователем до первого релиза.
+
+## Замеры Ф0
+
+### Ф0.1 XST CPU (2026-11-29)
+
+`src/rtl/vexriscv_smp/xst_alone.sh`, кластер `Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm` один, xc6slx25-2,
+Speed: **4866 LUT (32 %), 3630 FF, 4 RAMB16, 4 DSP48A1, оценка XST 91 MHz** (критический путь dataCache stageB →
+CSR sstatus). LiteX для mini_spartan6 сам сгенерировал вариант `_Hb1` того же кластера (sbt).
+
+### Ф0.2 buildroot (2026-11-29)
+
+Buildroot 2026.02.3 + BR2_EXTERNAL linux-on-litex-vexriscv 25a4a02, defconfig `litex_vexriscv_defconfig` как есть
+(у mini_spartan6 сгенерированный defconfig совпадает с ним) + фрагмент ядра `src/br/linux-qemu.fragment` (8250).
+glibc 2.42, gcc 14.3, Linux 6.12, OpenSBI 1.3.1 (litex). Сборка 1 ч 25 мин (nice 19, -j3, хост загружен).
+
+- Image **8.9 MB** (код 6.8 MB), rootfs.cpio.gz **5.1 MB** (11.1 MB распакованный: glibc 3.3 MB, libm 1.3 MB,
+  openssl + pppd ~5 MB), fw_jump.bin 258 KB.
+
+### Ф0.3 qemu (2026-11-29)
+
+`src/tools/qemu_boot.sh`: `qemu-system-riscv32 -M virt`, CPU rv32ima (C / F / D / Zb* / Zfa выключены),
+OpenSBI v1.6 generic rv32 (собран кросс-gcc buildroot: в Ubuntu только rv64, xPack bare-metal не умеет PIE).
+
+- **Приглашение `login:` через 4 с** (TCG) — ISA и ядро годятся.
+- В qemu ядро rv32 грузится на +4 MB (выравнивание), эти 4 MB Linux не видит, поэтому `-m 36M` ≈ наши 32 MB
+  (у LiteX ядро с самого начала SDRAM, OpenSBI 512 KB сверху): Memory 17956K/32768K available, 14.4 MB reserved
+  (ядро + initrd). Грузится, но initramfs 11 MB съедает почти всё.
+- `-m 32M` в qemu (= 28 MB) — паника OOM при распаковке initramfs.
+- Вывод: для 32 MB нужен тощий rootfs (musl или uclibc, без openssl / pppd, ~2–3 MB), ядро урезать под нашу
+  плату (без liteeth / mmc / i2c / spi / pwm / hwmon, без SMP); в Ф3 root на SD освобождает память под initramfs.
+
+### Ф0.4 ISE SoC LiteX на xc6slx25-2 (2026-11-29)
+
+`src/tools/ise_ref.sh` (XST, map -t 2, PAR, trce; деталь -3 → -2), SoC от `make.py` linux-on-litex.
+
+- **mini_spartan6 как есть — не влезает**: 17 433 LUT (115 %), 44 RAMB16. Главное — BIOS-ROM 40 KB, который XST
+  сделал распределённым ПЗУ (10101x32, ~5k LUT); плюс framebuffer LiteX и litesdcard. На -3 было бы то же —
+  цель в linux-on-litex, видимо, давно не собиралась.
+- **karabas_ms6** (патч `src/tools/linux-on-litex-karabas_ms6.patch` к boards.py): тот же SoC без ROM и
+  встроенной SRAM, без framebuffer / sdcard, только UART; `cpu_reset_address` 0x40f00000 = сразу OpenSBI в SDRAM
+  (fw_jump litex/vexriscv: FW_JUMP_ADDR 0x40000000, FW_JUMP_FDT_ADDR 0x40ef0000 — регистры от BIOS не нужны).
+  Итог: **5 406 LUT (35 %), 5 400 FF, 2 305 slices (61 %), 5 RAMB16 + 16 RAMB8, 4 DSP; sys 80 MHz — тайминги
+  сходятся на -2** (sys 12.123 из 12.5 ns, score 0). Сборка 5.5 мин.
+- Значит, место под нашу обвязку (kg_mcu, hdmi_tx, OSD, видео из SRAM, PS/2, kgblk) есть: ~9.5k LUT. Запас по
+  частоте маленький (0.38 ns): с обвязкой возможно придётся 75 MHz (VCO 750 от 50 MHz, как doom / maximite).
+- Загрузка без BIOS: MCU кладёт Image / dtb / opensbi / initramfs по адресам boot.json и отпускает сброс CPU.
+
+### Ф0.2b тощий rootfs (2026-11-29)
+
+`src/br/configs/karabas_linux_defconfig` (upstream + musl 1.2.6, без pppd / openssl), сборка 1 ч 11 мин.
+
+- rootfs.cpio **2.1 MB** (gz 1.15 MB) вместо 11.1 MB; Image тот же 8.9 MB (ядро ещё не урезано).
+- qemu: `-m 36M` (= наши 32 MB) — Memory 21812K/32768K available, login за 3 с, после входа
+  `free`: total 23.7 MB, **free 17.4 MB**, available 16.6 MB. Грузится даже `-m 32M` (= 28 MB).
+- Вывод: 32 MB хватает с запасом; урезание ядра (Ф1) даст ещё ~2–3 MB.
+
+## Итог Ф0
+
+Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80 MHz на -2, ядро + musl-rootfs работают на ISA
+нашего CPU в 32 MB. Ф1 — по схеме «B с раскладкой LiteX» (выше), Mini G, загрузка файлом с SD.
