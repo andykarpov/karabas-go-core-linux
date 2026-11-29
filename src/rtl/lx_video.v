@@ -9,7 +9,8 @@
  the 640x480 window.
 
  Pipeline (edges): E0 the word address of the counters (v * 20 + h / 32) is registered, E1 lx_fb registers the
- word, E2 the pixel (bit h[4:3] * 8 + 7 - h[2:0] of the word: byte order as memory, the leftmost pixel in bit 7);
+ word, E2 the pixel (bit h[4:0] of the word: the fb of a little-endian kernel puts the leftmost pixel of a word in
+ bit 0, i.e. bit 0 of the first byte);
  the position and the syncs go through two registers alike.
 */
 module lx_video #(
@@ -33,7 +34,7 @@ reg show_s1 = 1'b0, show_s2 = 1'b0;
 reg [4:0] p1 = 5'd0, p2 = 5'd0;
 reg de1 = 1'b0, hs1 = 1'b0, vs1 = 1'b0, de2 = 1'b0, hs2 = 1'b0, vs2 = 1'b0;
 
-wire [4:0] bit_n = { p2[4:3], 3'd7 - p2[2:0] };
+wire [4:0] bit_n = p2;
 
 always @(posedge clk_pix) begin
 	show_s1 <= show;

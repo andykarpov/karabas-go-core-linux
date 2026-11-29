@@ -4,8 +4,9 @@
  lx_fb.v
 
  Ф2: the frame of the text console: 640 x 480 x 1 bit in block RAM (38400 bytes, stride 80), the Linux
- simple-framebuffer "mono1" (FB_VISUAL_MONO10: 1 = white), at 0x50000000 for the CPU. Byte order as memory:
- byte k = pixels 8k .. 8k+7, the leftmost in bit 7 (fb 1 bpp, no CONFIG_FB_CFB_REV_PIXELS_IN_BYTE).
+ simple-framebuffer "mono1" (FB_VISUAL_MONO10: 1 = white), at 0x50000000 for the CPU. Pixel order of the fb
+ of a little-endian kernel (cfb, fb_be_math false): byte k = pixels 8k .. 8k+7, the leftmost in bit 0 (seen on
+ the board 2026-11-29: bit 7 first mirrored every glyph).
 
  Four 8-bit lanes of 9600 entries (one per byte of a 32-bit word; 5 RAMB16 each): port A = the Wishbone slave
  on clk_sys (byte selects, ack one clock after the request; reads give the word), port B = the video on

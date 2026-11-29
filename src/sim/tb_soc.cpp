@@ -195,8 +195,12 @@ int main(int argc, char **argv) {
         }
         FILE *pp = fopen(shot, "wb");
         fprintf(pp, "P4 640 480\n");
-        // PBM: 1 = black; lx_fb: 1 = white (MONO10), byte order as memory, the leftmost pixel in bit 7
-        for (int w = 0; w < 9600; w++) for (int b = 0; b < 4; b++) fputc((uint8_t)~(fbw[w] >> (8 * b)), pp);
+        // PBM: 1 = black, the leftmost pixel in bit 7; lx_fb: 1 = white (MONO10), the leftmost pixel in bit 0
+        for (int w = 0; w < 9600; w++) for (int b = 0; b < 4; b++) {
+            uint8_t v = (uint8_t)(fbw[w] >> (8 * b)), m = 0;
+            for (int k = 0; k < 8; k++) if (v & (1 << k)) m |= 0x80 >> k;
+            fputc((uint8_t)~m, pp);
+        }
         fclose(pp);
     }
     printf("\nEND cycles %llu (cpu from %llu) sdram errors %d%s\n", (unsigned long long)cyc, (unsigned long long)run_at, errors,
