@@ -1,0 +1,20 @@
+diff --git a/boards.py b/boards.py
+index 8b631c0..6c93760 100755
+--- a/boards.py
++++ b/boards.py
+@@ -270,6 +270,15 @@ class MiniSpartan6(Board):
+             "framebuffer",
+         })
+ 
++# karabas: MiniSpartan6 without BIOS ROM / framebuffer / sdcard (area measurement for Karabas LX25) --------
++
++class KarabasMs6(Board):
++    soc_kwargs = {"l2_size" : 2048, "integrated_rom_size" : 0, "integrated_sram_size" : 0,
++                  "cpu_reset_address" : 0x40f00000}
++    def __init__(self):
++        from litex_boards.targets import scarabhardware_minispartan6
++        Board.__init__(self, scarabhardware_minispartan6.BaseSoC, soc_capabilities={"serial"})
++
+ # Pipistrello support ------------------------------------------------------------------------------
+ 
+ class Pipistrello(Board):

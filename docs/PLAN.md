@@ -85,3 +85,19 @@ OpenSBI v1.6 generic rv32 (собран кросс-gcc buildroot: в Ubuntu то
 - `-m 32M` в qemu (= 28 MB) — паника OOM при распаковке initramfs.
 - Вывод: для 32 MB нужен тощий rootfs (musl или uclibc, без openssl / pppd, ~2–3 MB), ядро урезать под нашу
   плату (без liteeth / mmc / i2c / spi / pwm / hwmon, без SMP); в Ф3 root на SD освобождает память под initramfs.
+
+### Ф0.4 ISE SoC LiteX на xc6slx25-2 (2026-11-29)
+
+`src/tools/ise_ref.sh` (XST, map -t 2, PAR, trce; деталь -3 → -2), SoC от `make.py` linux-on-litex.
+
+- **mini_spartan6 как есть — не влезает**: 17 433 LUT (115 %), 44 RAMB16. Главное — BIOS-ROM 40 KB, который XST
+  сделал распределённым ПЗУ (10101x32, ~5k LUT); плюс framebuffer LiteX и litesdcard. На -3 было бы то же —
+  цель в linux-on-litex, видимо, давно не собиралась.
+- **karabas_ms6** (патч `src/tools/linux-on-litex-karabas_ms6.patch` к boards.py): тот же SoC без ROM и
+  встроенной SRAM, без framebuffer / sdcard, только UART; `cpu_reset_address` 0x40f00000 = сразу OpenSBI в SDRAM
+  (fw_jump litex/vexriscv: FW_JUMP_ADDR 0x40000000, FW_JUMP_FDT_ADDR 0x40ef0000 — регистры от BIOS не нужны).
+  Итог: **5 406 LUT (35 %), 5 400 FF, 2 305 slices (61 %), 5 RAMB16 + 16 RAMB8, 4 DSP; sys 80 MHz — тайминги
+  сходятся на -2** (sys 12.123 из 12.5 ns, score 0). Сборка 5.5 мин.
+- Значит, место под нашу обвязку (kg_mcu, hdmi_tx, OSD, видео из SRAM, PS/2, kgblk) есть: ~9.5k LUT. Запас по
+  частоте маленький (0.38 ns): с обвязкой возможно придётся 75 MHz (VCO 750 от 50 MHz, как doom / maximite).
+- Загрузка без BIOS: MCU кладёт Image / dtb / opensbi / initramfs по адресам boot.json и отпускает сброс CPU.
