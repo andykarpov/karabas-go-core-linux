@@ -93,3 +93,5 @@ BR2_PACKAGE_HOST_MTOOLS=y
 # karabas
 BR2_TOOLCHAIN_BUILDROOT_MUSL=y
 BR2_JLEVEL=3
+# the rootfs built into the Image: /linux/linux.img is one file (docs/PLAN.md Ф1)
+BR2_TARGET_ROOTFS_INITRAMFS=y

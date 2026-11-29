@@ -1,0 +1,45 @@
+{
+    "id": "linux",
+    "name": "Linux",
+    "build": "26113001",
+    "visible": true,
+    "type": "osd",
+    "order": 31,
+    "eeprom_bank": 255,
+    "roms": [
+        {
+            "filename": "roms/karabas.dtb",
+            "address": 15663104
+        },
+        {
+            "filename": "roms/fw_jump.bin",
+            "address": 15728640
+        }
+    ],
+    "boards": {
+        "minig": {
+            "link": 2,
+            "build": "26113001",
+            "bitstream": "karabas_minig.bin"
+        }
+    },
+    "osd": [
+        {
+            "type": "T",
+            "name": "Reset",
+            "hotkey": "Menu+F12",
+            "index": 0
+        },
+        {
+            "type": "FL",
+            "name": "Kernel",
+            "slot": 0,
+            "exts": [
+                "img"
+            ],
+            "dir": "/linux",
+            "file": "/linux/linux.img",
+            "autoload": true
+        }
+    ]
+}
