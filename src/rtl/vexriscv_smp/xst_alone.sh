@@ -3,7 +3,7 @@
 #   xst_alone.sh [cluster name]   (work dir ../../../build/xst/<name>)
 set -eu
 D=$(cd "$(dirname "$0")" && pwd)
-N=${1:-VexRiscvLitexSmpCluster_Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm}
+N=${1:-VexRiscvLitexSmpCluster_R0x40f00000Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm_Hb1}
 W=$(cd "$D/../../.." && pwd)/build/xst/$N
 mkdir -p "$W/xst/projnav.tmp" && cd "$W"
 printf 'verilog work "%s"\nverilog work "%s"\n' "$D/Ram_1w_1rs_Generic.v" "$D/$N.v" > c.prj
