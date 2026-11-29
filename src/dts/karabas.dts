@@ -1,7 +1,10 @@
 /*
  * Karabas Go / Mini / Mini G: the Linux SoC of src/rtl/lx_soc.v (docs/PLAN.md Ф1).
  * From the DTS LiteX generates for linux-on-litex-vexriscv (litex_json2dts_linux), cut to what lx_soc has:
- * no soc_controller / leds / mmc / framebuffer; clk_sys 75 MHz; initramfs built into the Image (no initrd).
+ * no soc_controller / leds / mmc; clk_sys 75 MHz; initramfs built into the Image (no initrd).
+ * Ф2: the frame of lx_fb (simple-framebuffer mono1, fbcon on tty1) and the keyboard of lx_ps2 (altera_ps2 + atkbd).
+ * The kernel messages go to both consoles; /dev/console (the last console=) is the serial one: its getty is
+ * buildroot's, the one of tty1 comes from src/br/board/post-build.sh.
  */
 /dts-v1/;
 
@@ -12,7 +15,7 @@
         #size-cells    = <1>;
 
         chosen {
-            bootargs = "console=liteuart earlycon=liteuart,0xf0001000";
+            bootargs = "console=tty0 console=liteuart earlycon=liteuart,0xf0001000";
         };
 
         sys_clk: clock-75000000 {
@@ -98,6 +101,21 @@
                 interrupt-controller;
                 interrupts-extended = <&L0 11 &L0 9>;
                 riscv,ndev = <32>;
+            };
+
+            framebuffer0: framebuffer@50000000 {
+                compatible = "simple-framebuffer";
+                reg = <0x50000000 0x9600>;
+                width = <640>;
+                height = <480>;
+                stride = <80>;
+                format = "mono1";
+            };
+
+            ps2_0: keyboard@f0002000 {
+                compatible = "altr,ps2-1.0";
+                reg = <0xf0002000 0x8>;
+                interrupts = <2>;
             };
 
             liteuart0: serial@f0001000 {

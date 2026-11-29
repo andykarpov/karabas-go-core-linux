@@ -1,0 +1,16 @@
+#!/bin/bash
+# Configure a buildroot output dir for the Linux core: karabas_linux_defconfig + the paths of this repo
+# (kernel fragments, post-build script) that a defconfig cannot hold relative to itself.
+#   configure.sh <buildroot dir> <output dir>      then: nice -n 19 make -C <buildroot dir> O=<output dir>
+# The external tree: linux-on-litex-vexriscv/buildroot next to the buildroot dir (see docs/PLAN.md Ф0.2).
+set -eu
+BR=$(cd "${1:?buildroot dir}" && pwd); O=$(mkdir -p "${2:?output dir}" && cd "$2" && pwd)
+D=$(cd "$(dirname "$0")" && pwd)
+EXT=${BR_EXTERNAL_DIR:-$BR/../linux-on-litex-vexriscv/buildroot}
+make -s -C "$BR" O="$O" BR2_EXTERNAL="$EXT" BR2_DEFCONFIG="$D/configs/karabas_linux_defconfig" defconfig
+cat >> "$O/.config" <<EOC
+BR2_LINUX_KERNEL_CONFIG_FRAGMENT_FILES="$D/linux-qemu.fragment $D/linux-karabas.fragment"
+BR2_ROOTFS_POST_BUILD_SCRIPT="$D/board/post-build.sh"
+EOC
+make -s -C "$BR" O="$O" olddefconfig 2>&1 | grep -v "override: reassigning" || true
+grep -E '^BR2_(LINUX_KERNEL_CONFIG_FRAGMENT_FILES|ROOTFS_POST_BUILD_SCRIPT|TOOLCHAIN_BUILDROOT_MUSL|TARGET_ROOTFS_INITRAMFS)=' "$O/.config"

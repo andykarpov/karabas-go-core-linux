@@ -9,7 +9,12 @@
 //   SDRAM model: commands at the rising edge, CAS latency 2, DQM on writes; checks: READ / WRITE to a closed
 //   bank, tRCD / tRP < 2, ACTIVE to an open bank, REFRESH with a bank open, refresh interval > 7.8 us.
 //
+// Ф2: --shot f.pbm writes the frame of lx_fb (read through its video port at the end) as a 640x480 PBM;
+// --keys "hex ..." sends keyboard bytes (set 2) after the stop text / the end of the console input, one per 20000 clocks,
+// and the run goes on for --after Mcycles more.
+//
 // usage: tb_soc [--pre f@0xOFF]... [--ld k:s:f@0xOFF]... [--kernel-pre] [--max Mcycles] [--stop text] [--stdin f]
+//               [--shot f.pbm] [--keys "hex ..."] [--after Mcycles]
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -40,11 +45,17 @@ int main(int argc, char **argv) {
     std::vector<Load> loads;
     std::string input;
     bool kernel_pre = false;
+    const char *shot = 0;
+    std::vector<uint8_t> keys;
+    uint64_t after = 0;
     for (int i = 1; i < argc; i++) {
         std::string a = argv[i];
         if (a == "--max") max_cycles = strtoull(argv[++i], 0, 10) * 1000000ull;
         else if (a == "--stop") stop = argv[++i];
         else if (a == "--kernel-pre") kernel_pre = true;
+        else if (a == "--shot") shot = argv[++i];
+        else if (a == "--after") after = strtoull(argv[++i], 0, 10) * 1000000ull;
+        else if (a == "--keys") { char *e = argv[++i]; while (*e) { long v = strtol(e, &e, 16); keys.push_back((uint8_t)v); while (*e == ' ' || *e == ',') e++; } }
         else if (a == "--stdin") { std::vector<uint8_t> d; if (!read_file(argv[++i], d)) return 2; input.assign(d.begin(), d.end()); }
         else if (a == "--pre" || a == "--ld") {
             std::string s = argv[++i];
@@ -73,6 +84,7 @@ int main(int argc, char **argv) {
     t->reset = 1;
     t->ld_kind = 0; t->ld_slot = 0; t->ld_active = 0; t->ld_addr = 0; t->ld_data = 0; t->ld_wr = 0;
     t->con_in_data = 0; t->con_in_wr = 0; t->con_out_full = 0;
+    t->kbd_code = 0; t->kbd_wr = 0; t->clk_pix = 0; t->fb_vadr = 0;
     t->sdr_dq_i = 0;
 
     bool open[4] = {false, false, false, false};
@@ -95,6 +107,7 @@ int main(int argc, char **argv) {
     size_t ld_i = 0, ld_pos = 0; int ld_phase = 0, ld_wait = 100;
     std::string out;
     size_t in_pos = 0; int in_wait = 0; bool done = false; int rc = 1;
+    bool stop_seen = false; uint64_t end_at = max_cycles; size_t key_pos = 0; int key_wait = 0;
     while (!done && cyc < max_cycles) {
         t->sdr_dq_i = 0xdead;
         for (auto &r : rd) if (cyc == (uint64_t)r.at + 2) { uint16_t v; memcpy(&v, &sdram[r.addr * 2], 2); t->sdr_dq_i = v; }
@@ -120,14 +133,21 @@ int main(int argc, char **argv) {
             in_wait = 0; t->con_in_data = (uint8_t)input[in_pos++]; t->con_in_wr = 1;
         }
 
-        t->clk = 0; t->eval();
-        t->clk = 1; t->eval();
+        t->kbd_wr = 0;
+        if (stop_seen && key_pos < keys.size() && ++key_wait >= 20000) { key_wait = 0; t->kbd_code = keys[key_pos++]; t->kbd_wr = 1; }
+        bool pe = (cyc % 3) == 0;
+        t->clk = 0; if (pe) t->clk_pix = 0; t->eval();
+        t->clk = 1; if (pe) t->clk_pix = 1; t->eval();
         cyc++;
+        if (cyc >= end_at) done = true;
         if (t->cpu_run && !run_at) { run_at = cyc; fprintf(stderr, "CPU runs at cycle %llu\n", (unsigned long long)cyc); }
         if (t->con_out_wr) {
             putchar(t->con_out_data); fflush(stdout);
             out += (char)t->con_out_data;
-            if (!stop.empty() && out.size() >= stop.size() && out.compare(out.size() - stop.size(), stop.size(), stop) == 0) { done = true; rc = 0; }
+            if (!stop_seen && !stop.empty() && out.size() >= stop.size() && out.compare(out.size() - stop.size(), stop.size(), stop) == 0) {
+                stop_seen = true; rc = 0;
+                if (after) end_at = std::min(max_cycles, cyc + after); else done = true;
+            }
         }
 
         uint8_t c = (t->sdr_ras_n << 2) | (t->sdr_cas_n << 1) | t->sdr_we_n;
@@ -164,6 +184,20 @@ int main(int argc, char **argv) {
         default: break;
         }
         rd.erase(std::remove_if(rd.begin(), rd.end(), [&](const Rd &r) { return k > r.at + 3; }), rd.end());
+    }
+    if (shot) {
+        // the frame through the video port of lx_fb (clk_pix only: the CPU side is idle for this)
+        std::vector<uint32_t> fbw(9600);
+        for (int w = 0; w < 9600; w++) {
+            t->fb_vadr = w;
+            for (int k = 0; k < 2; k++) { t->clk_pix = 0; t->eval(); t->clk_pix = 1; t->eval(); }
+            fbw[w] = t->fb_vdat;
+        }
+        FILE *pp = fopen(shot, "wb");
+        fprintf(pp, "P4 640 480\n");
+        // PBM: 1 = black; lx_fb: 1 = white (MONO10), byte order as memory, the leftmost pixel in bit 7
+        for (int w = 0; w < 9600; w++) for (int b = 0; b < 4; b++) fputc((uint8_t)~(fbw[w] >> (8 * b)), pp);
+        fclose(pp);
     }
     printf("\nEND cycles %llu (cpu from %llu) sdram errors %d%s\n", (unsigned long long)cyc, (unsigned long long)run_at, errors,
            stop.empty() ? "" : (rc ? " STOP TEXT NOT SEEN" : " stop text seen"));

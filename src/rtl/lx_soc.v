@@ -12,7 +12,9 @@
      0x40000000 Image (the FL item, kind 2 slot 0: /linux/linux.img, initramfs built in)
      0x40ef0000 the DTB      (a ROM of the .kg, kind 0, address 0xef0000)
      0x40f00000 OpenSBI      (a ROM of the .kg, kind 0, address 0xf00000) = the reset vector of the cluster
+   0x50000000 the frame of the text console (lx_fb, Ф2): 640 x 480 x 1 bit, 38400 bytes (simple-framebuffer mono1)
    0xf0001000 UART (lx_uart, liteuart registers)
+   0xf0002000 keyboard (lx_ps2, altera_ps2 registers, Ф2); PLIC source 2
    0xf0010000 CLINT (64 KB, in the cluster)
    0xf0c00000 PLIC (4 MB, in the cluster); source 1 = the UART
    anything else: acked, reads 0 (no bus hang)
@@ -43,6 +45,15 @@ module lx_soc #(
 	output wire [7:0] con_out_data,
 	output wire con_out_wr,
 	input wire con_out_full,
+
+	// keyboard (kg_mcu2 PS/2 set 2 bytes)
+	input wire [7:0] kbd_code,
+	input wire kbd_wr,
+
+	// the frame for the video (clk_pix)
+	input wire clk_pix,
+	input wire [13:0] fb_vadr,
+	output wire [31:0] fb_vdat,
 
 	// state
 	output wire cpu_run,
@@ -98,11 +109,13 @@ reg p_ack;
 
 wire c_ack, pl_ack;
 wire [31:0] c_dat, pl_dat;
-wire uart_irq;
+wire uart_irq, ps2_irq;
 
 // byte address = { p_adr, 2'b00 }
 wire s_sd = p_adr[29:23] == 7'b0100000;             // 0x40000000..0x41ffffff
+wire s_fb = p_adr[29:14] == (32'h50000000 >> 16);    // 0x50000000..0x5000ffff
 wire s_uart = p_adr[29:6] == (32'hf0001000 >> 8);    // 0xf0001000..0xf00010ff
+wire s_ps2 = p_adr[29:6] == (32'hf0002000 >> 8);     // 0xf0002000..0xf00020ff
 wire s_clint = p_adr[29:14] == (32'hf0010000 >> 16); // 0xf0010000..0xf001ffff
 wire s_plic = p_adr[29:20] == (32'hf0c00000 >> 22);  // 0xf0c00000..0xf0ffffff
 wire p_req = p_cyc & p_stb;
@@ -110,7 +123,7 @@ wire p_req = p_cyc & p_stb;
 VexRiscvLitexSmpCluster_R0x40f00000Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm_Hb1 cpu (
 	.debugCd_external_clk(clk),
 	.debugCd_external_reset(cpu_reset),
-	.interrupts({ 30'd0, uart_irq, 1'b0 }),
+	.interrupts({ 29'd0, ps2_irq, uart_irq, 1'b0 }),
 	.debugPort_tdi(1'b0), .debugPort_enable(1'b0), .debugPort_capture(1'b0), .debugPort_shift(1'b0),
 	.debugPort_update(1'b0), .debugPort_reset(1'b0), .debugPort_tdo(), .jtag_clk(1'b0),
 	.clintWishbone_CYC(p_cyc & s_clint), .clintWishbone_STB(p_stb & s_clint), .clintWishbone_ACK(c_ack),
@@ -188,17 +201,38 @@ lx_uart uart (
 	.out_data(con_out_data), .out_wr(con_out_wr), .out_full(con_out_full)
 );
 
+// ------------------------------------------------------------------ the frame, the keyboard
+
+wire f_ack, k_ack;
+wire [31:0] f_dat, k_dat;
+lx_fb fb (
+	.clk(clk),
+	.wb_cyc(p_cyc & s_fb & ~cpu_reset), .wb_stb(p_stb & s_fb & ~cpu_reset), .wb_we(p_we), .wb_sel(p_sel),
+	.wb_adr(p_adr[13:0]), .wb_dat_i(p_dat_o), .wb_dat_o(f_dat), .wb_ack(f_ack),
+	.clk_pix(clk_pix), .v_adr(fb_vadr), .v_dat(fb_vdat)
+);
+
+lx_ps2 ps2 (
+	.clk(clk),
+	.reset(cpu_reset),
+	.wb_cyc(p_cyc & s_ps2), .wb_stb(p_stb & s_ps2), .wb_we(p_we), .wb_adr(p_adr[0]),
+	.wb_dat_i(p_dat_o[7:0]), .wb_dat_o(k_dat), .wb_ack(k_ack), .irq(ps2_irq),
+	.kbd_code(kbd_code), .kbd_wr(kbd_wr)
+);
+
 // ------------------------------------------------------------------ the rest of the bus: ack, 0
 
 reg z_ack = 1'b0;
-wire s_none = ~(s_sd | s_uart | s_clint | s_plic);
+wire s_none = ~(s_sd | s_fb | s_uart | s_ps2 | s_clint | s_plic);
 always @(posedge clk)
 	z_ack <= p_req & s_none & ~z_ack & ~cpu_reset;
 
 always @(*) begin
 	p_ack = 1'b0; p_dat_i = 32'd0;
 	if (s_sd) begin p_ack = (own == O_CPU) & sd_ack; p_dat_i = sd_dat; end
+	else if (s_fb) begin p_ack = f_ack; p_dat_i = f_dat; end
 	else if (s_uart) begin p_ack = u_ack; p_dat_i = u_dat; end
+	else if (s_ps2) begin p_ack = k_ack; p_dat_i = k_dat; end
 	else if (s_clint) begin p_ack = c_ack; p_dat_i = c_dat; end
 	else if (s_plic) begin p_ack = pl_ack; p_dat_i = pl_dat; end
 	else p_ack = z_ack;

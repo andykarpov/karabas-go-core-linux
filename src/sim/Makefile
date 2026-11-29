@@ -1,5 +1,5 @@
 # Ф1 Verilator testbench of lx_soc (tb_soc.cpp): obj_soc/tb_soc
-RTL := ../rtl/lx_soc.v ../rtl/lx_sdram.v ../rtl/lx_uart.v \
+RTL := ../rtl/lx_soc.v ../rtl/lx_sdram.v ../rtl/lx_uart.v ../rtl/lx_fb.v ../rtl/lx_ps2.v \
 	../rtl/vexriscv_smp/VexRiscvLitexSmpCluster_R0x40f00000Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm_Hb1.v \
 	../rtl/vexriscv_smp/Ram_1w_1rs_Generic.v
 
