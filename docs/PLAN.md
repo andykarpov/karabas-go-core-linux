@@ -35,6 +35,25 @@
 - Buildroot 2026.02.3 (LTS) + BR2_EXTERNAL из linux-on-litex-vexriscv, toolchain внутренний (готового rv32ima ilp32
   нет: Bootlin даёт только ilp32d с C).
 
+### Изменение после Ф0.4 (2026-11-29, Claude): вариант «B с раскладкой LiteX»
+
+- LiteDRAM (контроллер SDRAM LiteX) инициализирует SDRAM **программно** (`sdram_init()` в BIOS через DFII):
+  без BIOS SoC Ф0.4 не стартовал бы. Вместо LiteDRAM берём **наш `mm_sdram`** (core-maximite / core-doom):
+  сам инициализируется, Wishbone-слейв с burst-чтением строки кэша (CTI 010), проверен на платах, и в mm_soc
+  к нему уже подключён загрузчик FL (байты с LD_READY, CPU в сбросе на время загрузки).
+- Из LiteX берём только **кластер VexRiscv-SMP** (Verilog, сгенерирован sbt; внутри CPU + CLINT + PLIC, вся память
+  через одну Wishbone-шину `peripheral`), вектор сброса 0x40f00000. Остальное — своё и маленькое:
+  - декодер Wishbone: 0x40000000..0x41ffffff → mm_sdram (32 MB), 0xf0001000 → UART;
+  - `kg_liteuart`: регистры как у liteuart LiteX (rxtx 0x00, txfull 0x04, rxempty 0x08, ev_status 0x0c,
+    ev_pending 0x10, ev_enable 0x14, txempty 0x18, rxfull 0x1c; прерывание PLIC 1) — штатный драйвер ядра
+    `litex,liteuart`; байты ↔ порт 0 kg_mcu2 (USB CDC), без последовательной линии;
+  - DTS пишем руками из сгенерированного LiteX (`build/karabas_ms6/*.dts`): память, cpu (rv32ima, sv32,
+    timebase = clk_sys), CLINT, PLIC, liteuart; bootargs `console=liteuart earlycon=liteuart,0xf0001000`.
+- `mm_sdram` читает строку 32 B (16 полуслов); у кластера строка 64 B → параметр длины burst (32 полуслова).
+- Частота: 75 MHz (VCO 750, как maximite: 25 MHz пиксели, 125 MHz HDMI), а не 80. timebase и делители — от 75.
+- Загрузка образов (≈ Image 7–9 MB + initramfs 2–5 MB + dtb + opensbi): как именно (ROM в .kg, FL-файл с SD
+  или автозагрузка) — вопрос к пользователю в начале Ф1.
+
 ## Фазы
 
 - **Ф0 — замеры без железа** (ветка `f0-measure`):
