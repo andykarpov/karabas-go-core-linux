@@ -2,7 +2,7 @@
 
 [English version](README.md)
 
-Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, кэши по 4 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl, ssh. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы, сеть через Wi-Fi-модуль платы (ESP8266). Графики нет.
+Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, кэши по 4 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl, wget, ssh. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы, сеть через Wi-Fi-модуль платы (ESP8266). Графики нет.
 
 | Плата | Видео | Звук |
 |---|---|---|
@@ -26,7 +26,7 @@
 - `/linux/root.img` (пункт OSD **Disk**) — образ ext4: если он есть, он становится корневой файловой системой (`/dev/kgblk0`), и всё записанное остаётся на SD-карте. Без него система работает из памяти: там только busybox (vi, less и прочие апплеты), ничего не сохраняется.
 - В OSD можно выбрать другой образ (`/linux/*.img`). Новый пустой на Linux: `truncate -s 256M my.img && mkfs.ext4 my.img`, потом скопировать в него файлы из `root.img` или использовать как второй диск (смонтировать после выбора).
 - Запись медленная (около 100 КБ/с: каждый сектор идёт через прошивку). Перед выключением платы или загрузкой другого ядра наберите `sync`, иначе последние секунды записи могут не успеть попасть на карту (целостность ext4 при этом сохранится).
-- Программы на `root.img` (256 МБ, занято около 36 МБ): `mc`, `vim`, `nano`, `less`, `htop`, `tmux`, `links`, `curl` (HTTPS, mbedTLS), `mkfs.ext4` и другие e2fsprogs. Диск читается медленно (около 280 КБ/с), поэтому первый запуск программы долгий: mc около 8 с, vim около 15 с; повторный запуск идёт из кэша (mc 0,4 с).
+- Программы на `root.img` (256 МБ, занято около 45 МБ): `mc`, `vim`, `nano`, `less`, `htop`, `tmux`, `links`, `curl` (HTTPS, mbedTLS), `wget` (GNU, HTTPS через OpenSSL), `ssh`, `mkfs.ext4` и другие e2fsprogs. Диск читается медленно (около 280 КБ/с), поэтому первый запуск программы долгий: mc около 8 с, vim около 15 с; повторный запуск идёт из кэша (mc 0,4 с).
 - `kgroot=0` в командной строке ядра (`src/dts/karabas.dts`) оставляет корень в памяти даже при наличии образа.
 
 ## Консоли и клавиши
@@ -47,7 +47,7 @@
 - Имена разрешает сам модуль: DNS Linux указывает на адрес туннеля (198.18.0.2), `nslookup` и `ping` не показательны.
 - Только исходящие TCP-соединения, не больше 5 одновременно; входящих соединений и UDP нет (кроме DNS).
 - Скорость: около 45 КБ/с на загрузку. Рукопожатие HTTPS — 15–25 с (криптография на 75 МГц).
-- Программы: `curl` (HTTP / HTTPS), `links` (только HTTP: собран без TLS), `ssh` / `scp` (клиент dropbear; сервера нет), `wget` busybox (только HTTP).
+- Программы: `curl`, `links`, `wget` (все с HTTP и HTTPS, сертификаты проверяются по `/etc/ssl/certs`), `ssh` / `scp` (клиент dropbear; сервера нет). В корне в памяти (без `root.img`) остаётся только `wget` busybox без HTTPS.
 - `/etc/default/kgnet`: `KGNET_ARGS="-b 115200"` — другая скорость порта модуля, `-v` — подробный лог. Логи: `/var/log/kgnet.log`, `/var/log/hev.log`. Перезапуск: `/etc/init.d/S45kgnet restart`.
 - При остановке сети модуль сбрасывается, так что меню Wi-Fi и другие ядра после Linux работают с ним как обычно.
 
@@ -80,4 +80,4 @@ make go mini minig                                 # битстримы и linux
 
 ## Лицензия и исходники
 
-Наши исходники: GPL-3.0 (LICENSE). Заимствованные части сохраняют свои лицензии: VexRiscv — MIT, LiteX и linux-on-litex-vexriscv — BSD-2, драйверы в `src/br/drivers` — GPL-2.0 (это код ядра). Бинарники релиза содержат Linux и busybox (GPL-2.0), musl (MIT), OpenSBI (BSD-2), а `root.img` — ещё и программы со своими лицензиями (mc, nano — GPL-3.0, vim — Vim, curl — curl, mbedTLS — Apache-2.0, dropbear и hev-socks5-tunnel — MIT и др., полный список — `manifest.csv`): полные исходники со всеми патчами — архив `legal-info` того же релиза (buildroot `make legal-info`).
+Наши исходники: GPL-3.0 (LICENSE). Заимствованные части сохраняют свои лицензии: VexRiscv — MIT, LiteX и linux-on-litex-vexriscv — BSD-2, драйверы в `src/br/drivers` — GPL-2.0 (это код ядра). Бинарники релиза содержат Linux и busybox (GPL-2.0), musl (MIT), OpenSBI (BSD-2), а `root.img` — ещё и программы со своими лицензиями (mc, nano — GPL-3.0, vim — Vim, curl — curl, wget — GPL-3.0, mbedTLS и OpenSSL — Apache-2.0, dropbear и hev-socks5-tunnel — MIT и др., полный список — `manifest.csv`): полные исходники со всеми патчами — архив `legal-info` того же релиза (buildroot `make legal-info`).
