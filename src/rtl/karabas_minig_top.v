@@ -119,9 +119,6 @@ assign WRESET_N = 1'b1;
 assign WD = 16'bz;
 
 assign ESP32_SPI_CS_N = 1'b1;
-assign UART_RX = 1'bz;
-assign UART_TX = 1'bz;
-assign UART_CTS = 1'bz;
 
 assign TAPE_OUT = 1'b0;
 assign MIDI_TX = 1'b1;
@@ -306,6 +303,14 @@ wire cpu_run, kernel_loaded;
 wire [13:0] fb_vadr;
 wire [31:0] fb_vdat;
 
+// the ESP8266 (Ф7): the second UART of the SoC on its pins (UART_RX from the module, UART_TX to it, UART_CTS:
+// 1 = the module stops sending)
+wire esp_txd, esp_cts;
+assign UART_RX = 1'bz;
+assign UART_TX = esp_txd;
+assign UART_CTS = esp_cts;
+// (no ESP_RESET_N on the Mini G: the firmware resets the module at every core load and at the Reset item)
+
 lx_soc soc (
 	.clk(clk_sys),
 	.reset(areset | sw_reset),
@@ -318,6 +323,7 @@ lx_soc soc (
 	.sdc_byte_in_strobe(sdc_byte_in_strobe), .sdc_byte_addr(sdc_byte_addr), .sdc_byte_in_data(sdc_byte_in_data),
 	.sdc_byte_out_data(sdc_byte_out_data),
 	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_do(rtc_do),
+	.esp_rxd(UART_RX), .esp_txd(esp_txd), .esp_cts(esp_cts),
 	.kbd_code(ps2_code), .kbd_wr(ps2_wr & ~ps2_kind),   // set 2 bytes only (the firmware sends XT bytes too)
 	.clk_pix(clk_pix), .fb_vadr(fb_vadr), .fb_vdat(fb_vdat),
 	.cpu_run(cpu_run), .kernel_loaded(kernel_loaded),

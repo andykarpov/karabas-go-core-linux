@@ -4,12 +4,13 @@
 # The kernel config: src/br/linux.config (Ф4: tinyconfig + linux-min.fragment, made by mkconfig.sh), not the one of
 # linux-on-litex-vexriscv.
 #   configure.sh <buildroot dir> <output dir>      then: nice -n 19 make -C <buildroot dir> O=<output dir>
-# The external tree: linux-on-litex-vexriscv/buildroot next to the buildroot dir (see docs/PLAN.md Ф0.2).
+# The external trees: linux-on-litex-vexriscv/buildroot next to the buildroot dir (see docs/PLAN.md Ф0.2) and
+# src/br/external (Ф7: kgnet, hev-socks5-tunnel).
 set -eu
 BR=$(cd "${1:?buildroot dir}" && pwd); O=$(mkdir -p "${2:?output dir}" && cd "$2" && pwd)
 D=$(cd "$(dirname "$0")" && pwd)
 EXT=${BR_EXTERNAL_DIR:-$BR/../linux-on-litex-vexriscv/buildroot}
-make -s -C "$BR" O="$O" BR2_EXTERNAL="$EXT" BR2_DEFCONFIG="$D/configs/karabas_linux_defconfig" defconfig
+make -s -C "$BR" O="$O" BR2_EXTERNAL="$EXT:$D/external" BR2_DEFCONFIG="$D/configs/karabas_linux_defconfig" defconfig
 cat >> "$O/.config" <<EOC
 BR2_LINUX_KERNEL_USE_CUSTOM_CONFIG=y
 BR2_LINUX_KERNEL_CUSTOM_CONFIG_FILE="$D/linux.config"

@@ -2,7 +2,7 @@
 
 [English version](README.md)
 
-Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, кэши по 4 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы. Графики нет.
+Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, кэши по 4 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl, ssh. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы, сеть через Wi-Fi-модуль платы (ESP8266). Графики нет.
 
 | Плата | Видео | Звук |
 |---|---|---|
@@ -10,9 +10,9 @@
 | Karabas Mini | HDMI | HDMI, аналоговый выход (сигма-дельта) |
 | Karabas Mini G | HDMI | HDMI, I2S ЦАП |
 
-Состояние: проверено на Mini G (загрузка, консоли на экране и по USB, клавиатура, корень на образе SD и сохранение файлов после сброса, часы, программы образа диска). Сборки для Go и Mini на платах ещё не запускались.
+Состояние: проверено на Mini G (загрузка, консоли на экране и по USB, клавиатура, корень на образе SD и сохранение файлов после сброса, часы, программы образа диска, сеть через ESP8266: HTTP и HTTPS). Сборки для Go и Mini на платах ещё не запускались.
 
-Содержание: [Как запустить](#как-запустить) · [Диск](#диск) · [Консоли и клавиши](#консоли-и-клавиши) · [Часы](#часы) · [Чего нет](#чего-нет) · [Как устроено](#как-устроено) · [Сборка](#сборка) · [Лицензия и исходники](#лицензия-и-исходники)
+Содержание: [Как запустить](#как-запустить) · [Диск](#диск) · [Консоли и клавиши](#консоли-и-клавиши) · [Часы](#часы) · [Сеть](#сеть) · [Чего нет](#чего-нет) · [Как устроено](#как-устроено) · [Сборка](#сборка) · [Лицензия и исходники](#лицензия-и-исходники)
 
 ## Как запустить
 
@@ -39,18 +39,30 @@
 
 Время при загрузке берётся из часов платы; `hwclock -w` записывает системное время обратно. Часы платы идут по местному времени, Linux считает его UTC: `date` показывает правильные часы с пометкой «UTC».
 
+## Сеть
+
+Сеть работает с `root.img` (в корне в памяти её нет). Wi-Fi-модуль платы (ESP8266 с заводской AT-прошивкой) подключается к сети, настроенной в меню загрузки (**Setup → Wi-Fi**): отдельно в Linux её настраивать не нужно.
+
+- При загрузке `/etc/init.d/S45kgnet` запускает `kgnet` (сбрасывает модуль, переводит его порт на 921600 бод и даёт SOCKS5-сервер на 127.0.0.1:1080) и `hev-socks5-tunnel` (интерфейс `tun0`, маршрут по умолчанию через него). Когда сеть готова (через несколько секунд после загрузки), на консоли появляется `network: up`.
+- Имена разрешает сам модуль: DNS Linux указывает на адрес туннеля (198.18.0.2), `nslookup` и `ping` не показательны.
+- Только исходящие TCP-соединения, не больше 5 одновременно; входящих соединений и UDP нет (кроме DNS).
+- Скорость: около 45 КБ/с на загрузку. Рукопожатие HTTPS — 15–25 с (криптография на 75 МГц).
+- Программы: `curl` (HTTP / HTTPS), `links` (только HTTP: собран без TLS), `ssh` / `scp` (клиент dropbear; сервера нет), `wget` busybox (только HTTP).
+- `/etc/default/kgnet`: `KGNET_ARGS="-b 115200"` — другая скорость порта модуля, `-v` — подробный лог. Логи: `/var/log/kgnet.log`, `/var/log/hev.log`. Перезапуск: `/etc/init.d/S45kgnet restart`.
+- При остановке сети модуль сбрасывается, так что меню Wi-Fi и другие ядра после Linux работают с ним как обычно.
+
 ## Чего нет
 
 - Графики: экран — однобитная текстовая консоль.
-- Сети: сокеты и TUN в ядре есть, сетевого устройства пока нет (Wi-Fi-модуль платы не используется; сеть через него — следующая фаза).
+- Входящих соединений и UDP (кроме DNS): сеть идёт через AT-команды модуля, см. [Сеть](#сеть).
 - Звука для Linux: плата пропускает линейный вход (на Mini / Mini G и синтезатор SAM2695) на выходы, звукового устройства у Linux нет.
 - MIDI, магнитофон: не используются.
 
 ## Как устроено
 
 - `src/rtl/lx_soc.v`: кластер VexRiscv-SMP из LiteX (CPU, CLINT, PLIC; сгенерирован один раз, `src/rtl/vexriscv_smp`), шина, SDRAM (`lx_sdram.v`, 32 МБ), загрузчик прошивки (OpenSBI и DTB из `.kg`, ядро из пункта OSD Kernel).
-- `lx_uart.v` (регистры UART LiteX, байты в USB-порт), `lx_fb.v` / `lx_video.v` (кадр, simple-framebuffer mono1), `lx_ps2.v` (регистры PS/2 Altera, байты клавиатуры от прошивки), `lx_blk.v` (диск), `lx_rtc.v` (часы).
-- `src/dts/karabas.dts`: дерево устройств. `src/br`: настройка buildroot (`configure.sh`), конфиг ядра (`mkconfig.sh` → `linux.config`), драйверы `kgblk` и `rtc-karabas` (`drivers/`, `mkpatch.sh` → `linux-patches/`), `/init` корня в памяти (`board/post-build.sh`), урезание корня в памяти до busybox (`board/post-fakeroot.sh`).
+- `lx_uart.v` (регистры UART LiteX, байты в USB-порт), `lx_fb.v` / `lx_video.v` (кадр, simple-framebuffer mono1), `lx_ps2.v` (регистры PS/2 Altera, байты клавиатуры от прошивки), `lx_blk.v` (диск), `lx_rtc.v` (часы); второй `lx_uart` с `lx_serial.v` (8N1, скорость задаётся регистром) — порт Wi-Fi-модуля (ttyLXU1), CTS модулю — от заполнения приёмного FIFO.
+- `src/dts/karabas.dts`: дерево устройств. `src/br`: настройка buildroot (`configure.sh`), конфиг ядра (`mkconfig.sh` → `linux.config`), драйверы `kgblk` и `rtc-karabas` (`drivers/`, `mkpatch.sh` → `linux-patches/`), `/init` корня в памяти (`board/post-build.sh`), урезание корня в памяти до busybox (`board/post-fakeroot.sh`), свои пакеты (`external/`: `kgnet` — SOCKS5 поверх AT-команд ESP8266, `hev-socks5-tunnel`).
 - `docs/PLAN.md`: фазы, замеры, решения.
 
 ## Сборка
@@ -64,8 +76,8 @@ make rom image disk BR_OUT=<каталог сборки>        # roms/ (OpenSBI
 make go mini minig                                 # битстримы и linux.kg
 ```
 
-Тесты: `src/sim/run_sbi.sh` (Verilator: OpenSBI на RTL SoC, 4 с), `src/tools/qemu_boot.sh` (ядро и корень в памяти в qemu-system-riscv32 с набором инструкций нашего CPU), `src/tools/qemu_apps.py` (программы образа диска в qemu: версии, tmux, экраны mc и vim).
+Тесты: `src/sim/run_sbi.sh` (Verilator: OpenSBI на RTL SoC, 4 с), `src/tools/qemu_boot.sh` (ядро и корень в памяти в qemu-system-riscv32 с набором инструкций нашего CPU), `src/tools/qemu_apps.py` (программы образа диска в qemu: версии, tmux, экраны mc и vim), `src/tools/kgnet_test.sh` (kgnet на ПК против эмулятора модуля `fake_esp.py`: загрузки, 5 соединений, отправка), `src/sim/tb_esp_uart.v` (iverilog: UART модуля).
 
 ## Лицензия и исходники
 
-Наши исходники: GPL-3.0 (LICENSE). Заимствованные части сохраняют свои лицензии: VexRiscv — MIT, LiteX и linux-on-litex-vexriscv — BSD-2, драйверы в `src/br/drivers` — GPL-2.0 (это код ядра). Бинарники релиза содержат Linux и busybox (GPL-2.0), musl (MIT), OpenSBI (BSD-2), а `root.img` — ещё и программы со своими лицензиями (mc, nano — GPL-3.0, vim — Vim, curl — curl, mbedTLS — Apache-2.0 и др., полный список — `manifest.csv`): полные исходники со всеми патчами — архив `legal-info` того же релиза (buildroot `make legal-info`).
+Наши исходники: GPL-3.0 (LICENSE). Заимствованные части сохраняют свои лицензии: VexRiscv — MIT, LiteX и linux-on-litex-vexriscv — BSD-2, драйверы в `src/br/drivers` — GPL-2.0 (это код ядра). Бинарники релиза содержат Linux и busybox (GPL-2.0), musl (MIT), OpenSBI (BSD-2), а `root.img` — ещё и программы со своими лицензиями (mc, nano — GPL-3.0, vim — Vim, curl — curl, mbedTLS — Apache-2.0, dropbear и hev-socks5-tunnel — MIT и др., полный список — `manifest.csv`): полные исходники со всеми патчами — архив `legal-info` того же релиза (buildroot `make legal-info`).

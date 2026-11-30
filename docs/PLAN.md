@@ -262,3 +262,74 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   свободно 11.8 MB + кэш 13.5 MB (available 23.4 MB из 27.7). mc на экране (tty2, `openvt`) рисует рамки, выход по
   F10 с клавиатуры платы.
 - Узкое место — чтение диска (~280 КБ/с): ускорение `lx_blk` / прошивки — в бэклог.
+
+## Ф7 — сеть через ESP8266 (план)
+
+Что на плате (Mini G, 2026-11-30, через `AT+KARABAS=esp` в меню загрузки):
+- AT 1.7.6.0 (NONOS SDK 3.0.6), `UART_DEF` 115200,8,1,0,**2** (CTS), Wi-Fi уже подключён (настройка в меню прошивки),
+  `AT+CIPDOMAIN` работает (~4 с, пока идёт — `busy p...` на другие команды), `CIPRECVMODE` поддерживается.
+- Пины одинаковы на трёх платах: `UART_RX` (J4, вход от ESP), `UART_TX` (J6, к ESP), `UART_CTS` (L5, выход FPGA:
+  1 = стоп, как в zifi: приёмный FIFO > 1792). RTS нет: поток FPGA → ESP без управления.
+- Сброс ESP: Mini G — прошивка дёргает GPIO29 при каждой загрузке ядра и при OSD Reset (ядро без линии сброса);
+  Go / Mini — `ESP_RESET_N` из FPGA: ядро Linux даёт импульс при старте (как меню загрузки). Значит
+  `UART_CUR=921600` и `CIPMUX` / `CIPRECVMODE` не переживают смену ядра: CRISS и меню Wi-Fi не страдают.
+
+Шаги:
+1. AT-опыты через `AT+KARABAS=esp` на 115200 (без сборки): `CIPMUX=1`, пассивный приём (`CIPRECVMODE=1`,
+   `+IPD,<id>,<len>` / `AT+CIPRECVDATA`), **данные читаются после закрытия соединения сервером** (иначе пассивный
+   режим не годится), 5 соединений, форматы ответов.
+2. RTL: `lx_uart` с параметром «настоящая линия»: RX/TX на пинах, делитель скорости в регистре (0x20), приёмный FIFO
+   2 КБ в RAMB16, CTS при заполнении > 3/4. Второй экземпляр на шине (ttyLXU1), irq в PLIC. Go / Mini: импульс
+   `ESP_RESET_N`. Ворота: Mini G влезает и сходится по времени.
+3. Ядро: `SERIAL_LITEUART_MAX_PORTS` ≥ 2, алиасы `serial0` / `serial1` в DTS, патч liteuart: `set_termios` пишет
+   делитель, если у узла есть `clock-frequency` (тогда `stty 921600` работает).
+4. На плате: AT с `ttyLXU1` на 115200, затем `AT+UART_CUR=921600,8,1,0,2` и проверка целостности (поток с ПК,
+   контрольные суммы) в обе стороны. Скорость — параметр демона: если 921600 теряет байты, берём меньше.
+5. Демон `kgnet` (C, пакет buildroot): строго последовательный AT-движок, SOCKS5 (CONNECT, до 5 соединений,
+   DNS через `CIPDOMAIN` с кэшем), пассивный приём по каждому соединению; при старте — поиск скорости (115200,
+   затем рабочая), при выходе — `AT+RST`. `hev-socks5-tunnel` (tun0 → SOCKS5), маршрут по умолчанию, `resolv.conf`
+   на локальный DNS (UDP 53 через тот же `CIPDOMAIN`, только A-записи).
+6. dropbear (клиент ssh), wget / curl / links через tun0, init-скрипт `S40network`. README.
+
+Шаг 1 сделан (2026-11-30, Mini G, через `AT+KARABAS=esp`, сервер на ПК отдаёт 3000 байт и закрывает):
+- `CIPMUX=1` + `CIPRECVMODE=1`: ESP держит до **2920 байт** на соединение (2 MSS) и дальше окно закрыто — у каждого
+  соединения свой контроль потока. `+IPD,<id>,<len>` — сколько всего лежит в буфере (уведомление, без данных);
+  `AT+CIPRECVDATA=<id>,<n>` → `+CIPRECVDATA,<n>:<байты>\r\nOK`; `AT+CIPRECVLEN?` → `+CIPRECVLEN:a,b,c,d,e`.
+- Закрытие сервером: `+IPD,0,952` и `0,CLOSED` приходят, когда буфер освобождается; **остаток читается после
+  `CLOSED`** (3000 из 3000, байты верны). Чтение пустого — `ERROR`.
+- 5 соединений одновременно — ок (`CIPSTATUS`). `CIPMUX=0` при открытых соединениях — `link is builded` / ERROR.
+- `AT+RST` возвращает `UART_DEF` и `CIPMUX:0`.
+
+Шаги 2–3, 5 (2026-11-30, ветка f7-net):
+- RTL: `lx_serial.v` (8N1, делитель из `lx_uart` DIV 0x20, приём — выборка в середине бита, кривой стоп-бит —
+  байт выброшен) + `lx_uart #(.AW(11))` на 0xf0005000, PLIC 4; FIFO 2 КБ в RAMB16 (XST: 2048x8 dual-port),
+  CTS = приём ≥ 3/4. Go / Mini: `ESP_RESET_N` низкий 2^22 тактов при старте и по Reset. Тест
+  `src/sim/tb_esp_uart.v` (iverilog, 5 с): петля 300 байт при div 81, помеха, CTS, DIV после сброса.
+- Mini G: тайминги сходятся, 56 % LUT, **87 % слайсов** (было 81), 28 RAMB16.
+- Go (`-t 4`): 6 737 LUT (44 %), 77 % слайсов; Mini: 8 511 LUT (56 %), **90 % слайсов**; оба сходятся на 75 MHz, на платах не запускались.
+- Ядро: `SERIAL_LITEUART_MAX_PORTS=2`, `serial1` в DTS (`clock-frequency` 75 МГц), патч liteuart в
+  `0001-karabas-drivers.patch` (mkpatch.sh): `set_termios` пишет DIV = clock / baud для узлов с clock-frequency.
+- `src/br/external` (BR2_EXTERNAL KARABAS): `kgnet` (C, ~600 строк) и `hev-socks5-tunnel` 2.20.0 (MIT,
+  релизный архив с подмодулями; riscv32 есть). hev с mapdns (198.18.0.2) отдаёт SOCKS имена — DNS не нужен.
+  `S45kgnet`: kgnet → ждёт порт SOCKS → hev → `default dev tun0`, `resolv.conf`. dropbear только как клиент.
+- `src/tools/kgnet_test.sh` + `fake_esp.py` (эмулятор AT 1.7 на pty, секунды): 1 МБ по имени, 5 загрузок разом,
+  300 КБ эхо, плохое имя, SIGTERM → AT+RST — всё проходит.
+
+Шаг 4 и первый запуск на Mini G (2026-11-30):
+- `ttyLXU1` (irq 2, base_baud 4687500), `kgnet` поднимает модуль на **921600** (AT+RST → ready → Wi-Fi →
+  CIPMUX/CIPRECVMODE → UART_CUR), S45kgnet → hev → `tun0` 198.18.0.1, `default dev tun0`, DNS 198.18.0.2.
+- hev 2.20 открывает только `AF_INET6`-сокеты, а IPv6 в ядре нет: патч пакета `0001-ipv4-only-kernel.patch`
+  (откат на AF_INET, v4-mapped адрес разворачивается).
+- Ошибка kgnet: `avail` уменьшался по окончании ответа CIPRECVDATA, а `+IPD` с новым итогом приходит раньше →
+  недосчёт, модуль с полным буфером молчит, 270 Б/с. Исправлено: вычитание при разборе заголовка
+  `+CIPRECVDATA,n:` (в порядке потока) + `AT+CIPRECVLEN?` раз в секунду при простое. fake_esp.py теперь шлёт
+  `+IPD` перед ответом чтения, как модуль: старый kgnet на нём падает, новый проходит.
+- Результат: http://example.com 200 через tun0; **1 МБ с ПК за 22.6 с (46 КБ/с), sha256 совпал** — 921600 без
+  потерь. Свободно ~22 МБ.
+- HTTPS через curl: «The certificate is not correctly signed by the trusted CA» на всех сайтах. Причина: buildroot
+  задаёт libcurl путь к CA только для openssl / wolfssl, с mbedTLS curl собран без него (`CURL_CA_BUNDLE ''`).
+  Найдено запуском curl платы на ПК (`qemu-riscv32 -L target`): с `--cacert` 200, без — та же ошибка.
+  Исправлено в `src/br/external/external.mk` (`--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt`). На плате
+  example.com / github.com / google.com — 200 за 17-26 с (рукопожатие TLS на 75 МГц).
+- Плата: `links -dump http://` и `wget` busybox (HTTP) работают; `ssh -T git@github.com` доходит до входа («No auth methods»). links собран без TLS (в buildroot TLS для links — только OpenSSL).
+- Отладка без консоли: `curl --data-binary @файл http://<ПК>:18090/` на приёмник ПК — через ту же сеть ESP.

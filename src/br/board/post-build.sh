@@ -1,12 +1,14 @@
 #!/bin/sh
 # buildroot post-build (karabas):
-# - a login on the screen console (tty1) besides the serial one (console);
+# - a login on the screen console (tty1) besides the serial one (console); no dropbear server (Ф7);
 # - /init of the initramfs (built into the Image): the root on the disk of the core (/dev/kgblk0 = the OSD item Disk,
 #   /linux/root.img, ext4) when it is there, else the initramfs itself (the same buildroot rootfs, in RAM).
 #   Kernel parameter kgroot=0: stay in the initramfs.
 set -e
 T="$1"
 grep -q '^tty1::' "$T/etc/inittab" || echo 'tty1::respawn:/sbin/getty -L tty1 0 linux' >> "$T/etc/inittab"
+# dropbear is here for its client (ssh, scp): no ssh server (the network of the ESP8266 takes no incoming links)
+rm -f "$T/etc/init.d/S50dropbear"
 mkdir -p "$T/newroot"
 cat > "$T/init" <<'EOI'
 #!/bin/sh

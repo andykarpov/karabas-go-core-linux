@@ -17,6 +17,7 @@
    0xf0002000 keyboard (lx_ps2, altera_ps2 registers, Ф2); PLIC source 2
    0xf0004000 clock (lx_rtc, Ф4: the DS1307 registers of kg_mcu2, rtc-karabas driver)
    0xf0003000 disk (lx_blk, Ф3: the image in slot 1 of the file mounter, kgblk driver); PLIC source 3
+   0xf0005000 UART of the ESP8266 (Ф7: lx_uart + lx_serial on the pins, fifos 2 KB, DIV at 0x20); PLIC source 4
    0xf0010000 CLINT (64 KB, in the cluster)
    0xf0c00000 PLIC (4 MB, in the cluster); source 1 = the UART
    anything else: acked, reads 0 (no bus hang)
@@ -47,6 +48,11 @@ module lx_soc #(
 	output wire [7:0] con_out_data,
 	output wire con_out_wr,
 	input wire con_out_full,
+
+	// the ESP8266 serial line (UART_RX in, UART_TX out, UART_CTS out: 1 = stop sending)
+	input wire esp_rxd,
+	output wire esp_txd,
+	output wire esp_cts,
 
 	// keyboard (kg_mcu2 PS/2 set 2 bytes)
 	input wire [7:0] kbd_code,
@@ -132,7 +138,7 @@ reg p_ack;
 
 wire c_ack, pl_ack;
 wire [31:0] c_dat, pl_dat;
-wire uart_irq, ps2_irq, blk_irq;
+wire uart_irq, ps2_irq, blk_irq, esp_irq;
 
 // byte address = { p_adr, 2'b00 }
 wire s_sd = p_adr[29:23] == 7'b0100000;             // 0x40000000..0x41ffffff
@@ -141,6 +147,7 @@ wire s_uart = p_adr[29:6] == (32'hf0001000 >> 8);    // 0xf0001000..0xf00010ff
 wire s_ps2 = p_adr[29:6] == (32'hf0002000 >> 8);     // 0xf0002000..0xf00020ff
 wire s_blk = p_adr[29:10] == (32'hf0003000 >> 12);   // 0xf0003000..0xf0003fff
 wire s_rtc = p_adr[29:6] == (32'hf0004000 >> 8);     // 0xf0004000..0xf00040ff
+wire s_esp = p_adr[29:6] == (32'hf0005000 >> 8);     // 0xf0005000..0xf00050ff
 wire s_clint = p_adr[29:14] == (32'hf0010000 >> 16); // 0xf0010000..0xf001ffff
 wire s_plic = p_adr[29:20] == (32'hf0c00000 >> 22);  // 0xf0c00000..0xf0ffffff
 wire p_req = p_cyc & p_stb;
@@ -148,7 +155,7 @@ wire p_req = p_cyc & p_stb;
 VexRiscvLitexSmpCluster_R0x40f00000Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm_Hb1 cpu (
 	.debugCd_external_clk(clk),
 	.debugCd_external_reset(cpu_reset),
-	.interrupts({ 28'd0, blk_irq, ps2_irq, uart_irq, 1'b0 }),
+	.interrupts({ 27'd0, esp_irq, blk_irq, ps2_irq, uart_irq, 1'b0 }),
 	.debugPort_tdi(1'b0), .debugPort_enable(1'b0), .debugPort_capture(1'b0), .debugPort_shift(1'b0),
 	.debugPort_update(1'b0), .debugPort_reset(1'b0), .debugPort_tdo(), .jtag_clk(1'b0),
 	.clintWishbone_CYC(p_cyc & s_clint), .clintWishbone_STB(p_stb & s_clint), .clintWishbone_ACK(c_ack),
@@ -220,11 +227,35 @@ wire [31:0] u_dat;
 lx_uart uart (
 	.clk(clk),
 	.reset(cpu_reset),
-	.wb_cyc(p_cyc & s_uart), .wb_stb(p_stb & s_uart), .wb_we(p_we), .wb_adr(p_adr[2:0]),
-	.wb_dat_i(p_dat_o[7:0]), .wb_dat_o(u_dat), .wb_ack(u_ack), .irq(uart_irq),
+	.wb_cyc(p_cyc & s_uart), .wb_stb(p_stb & s_uart), .wb_we(p_we), .wb_adr(p_adr[3:0]),
+	.wb_dat_i(p_dat_o), .wb_dat_o(u_dat), .wb_ack(u_ack), .irq(uart_irq),
 	.in_data(con_in_data), .in_wr(con_in_wr), .in_ready(con_in_ready),
-	.out_data(con_out_data), .out_wr(con_out_wr), .out_full(con_out_full)
+	.out_data(con_out_data), .out_wr(con_out_wr), .out_full(con_out_full),
+	.div(), .rx_hi()
 );
+
+// ------------------------------------------------------------------ UART of the ESP8266
+
+wire e_ack;
+wire [31:0] e_dat;
+wire [15:0] esp_div;
+wire [7:0] esp_tx_data, esp_rx_data;
+wire esp_tx_wr, esp_tx_busy, esp_rx_wr, esp_rx_hi;
+lx_uart #(.AW(11)) uart_esp (
+	.clk(clk),
+	.reset(cpu_reset),
+	.wb_cyc(p_cyc & s_esp), .wb_stb(p_stb & s_esp), .wb_we(p_we), .wb_adr(p_adr[3:0]),
+	.wb_dat_i(p_dat_o), .wb_dat_o(e_dat), .wb_ack(e_ack), .irq(esp_irq),
+	.in_data(esp_rx_data), .in_wr(esp_rx_wr), .in_ready(),
+	.out_data(esp_tx_data), .out_wr(esp_tx_wr), .out_full(esp_tx_busy),
+	.div(esp_div), .rx_hi(esp_rx_hi)
+);
+lx_serial serial_esp (
+	.clk(clk), .div(esp_div),
+	.tx_data(esp_tx_data), .tx_wr(esp_tx_wr), .tx_busy(esp_tx_busy), .txd(esp_txd),
+	.rxd(esp_rxd), .rx_data(esp_rx_data), .rx_wr(esp_rx_wr), .rx_err()
+);
+assign esp_cts = esp_rx_hi;
 
 // ------------------------------------------------------------------ the frame, the keyboard
 
@@ -274,7 +305,7 @@ lx_rtc rtc (
 // ------------------------------------------------------------------ the rest of the bus: ack, 0
 
 reg z_ack = 1'b0;
-wire s_none = ~(s_sd | s_fb | s_uart | s_ps2 | s_blk | s_rtc | s_clint | s_plic);
+wire s_none = ~(s_sd | s_fb | s_uart | s_ps2 | s_blk | s_rtc | s_esp | s_clint | s_plic);
 always @(posedge clk)
 	z_ack <= p_req & s_none & ~z_ack & ~cpu_reset;
 
@@ -286,6 +317,7 @@ always @(*) begin
 	else if (s_ps2) begin p_ack = k_ack; p_dat_i = k_dat; end
 	else if (s_blk) begin p_ack = b_ack; p_dat_i = b_dat; end
 	else if (s_rtc) begin p_ack = r_ack; p_dat_i = r_dat; end
+	else if (s_esp) begin p_ack = e_ack; p_dat_i = e_dat; end
 	else if (s_clint) begin p_ack = c_ack; p_dat_i = c_dat; end
 	else if (s_plic) begin p_ack = pl_ack; p_dat_i = pl_dat; end
 	else p_ack = z_ack;
