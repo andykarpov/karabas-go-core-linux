@@ -333,3 +333,16 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   example.com / github.com / google.com — 200 за 17-26 с (рукопожатие TLS на 75 МГц).
 - Плата: `links -dump http://` и `wget` busybox (HTTP) работают; `ssh -T git@github.com` доходит до входа («No auth methods»). links собран без TLS (в buildroot TLS для links — только OpenSSL).
 - Отладка без консоли: `curl --data-binary @файл http://<ПК>:18090/` на приёмник ПК — через ту же сеть ESP.
+
+## TLS для links и wget (после релиза 26113002)
+
+- OpenSSL 3 (`BR2_PACKAGE_OPENSSL`): links в buildroot берёт TLS только из него; GNU wget 1.25 (`BR2_PACKAGE_WGET`,
+  `+ssl/openssl`) вместо апплета busybox. curl остаётся на mbedTLS. Только на `root.img`: корень в памяти
+  (post-fakeroot) по-прежнему busybox, `linux.img` не вырос. На диске +7 МБ (libcrypto 4,7 МБ, libssl 1 МБ, wget).
+- Mini G: `links -dump https://example.com` и `wget https://github.com` (537 КБ, 40 КБ/с) работают;
+  expired.badssl.com — links «Invalid certificate», wget код 5. Свободно 22,5 МБ ОЗУ.
+- Перенос на карту без копирования 256 МБ: `src/tools/rootdelta.py` (debugfs rdump образа с карты → сравнение с
+  rootfs.tar → команды debugfs для новых / изменённых файлов), проверен на копии образа побайтно.
+- kgnet: `KGNET_LICENSE_FILES` (LICENSE репозитория как COPYING) — legal-info без предупреждения.
+- `qemu_apps.py`: проверки links TLS и wget TLS.
+

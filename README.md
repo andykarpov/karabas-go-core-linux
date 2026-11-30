@@ -2,7 +2,7 @@
 
 [Русская версия](README.ru.md)
 
-Real Linux (with an MMU) on the Karabas Go board family (Xilinx Spartan-6 XC6SLX25): a VexRiscv-SMP soft CPU (RV32IMA, Sv32 MMU, 75 MHz, 4 KB caches) runs OpenSBI, Linux 6.12 and a buildroot userland (busybox, musl) and programs on the disk image (mc, vim, nano, less, htop, tmux, links, curl, ssh) with a text console on the screen and on the USB serial port of the board, a USB keyboard, a root file system on an image file on the SD card, the clock of the board and a network over the Wi-Fi module of the board (ESP8266). No graphics.
+Real Linux (with an MMU) on the Karabas Go board family (Xilinx Spartan-6 XC6SLX25): a VexRiscv-SMP soft CPU (RV32IMA, Sv32 MMU, 75 MHz, 4 KB caches) runs OpenSBI, Linux 6.12 and a buildroot userland (busybox, musl) and programs on the disk image (mc, vim, nano, less, htop, tmux, links, curl, wget, ssh) with a text console on the screen and on the USB serial port of the board, a USB keyboard, a root file system on an image file on the SD card, the clock of the board and a network over the Wi-Fi module of the board (ESP8266). No graphics.
 
 | Board | Video | Sound |
 |---|---|---|
@@ -26,7 +26,7 @@ Contents: [Getting started](#getting-started) · [The disk](#the-disk) · [Conso
 - `/linux/root.img` (the OSD item **Disk**) is an ext4 image: when it is there, it becomes the root file system (`/dev/kgblk0`), and what is written to it stays on the SD card. Without it the system runs from RAM: busybox only there (vi, less and the other applets), nothing kept.
 - Another image can be chosen in the OSD (`/linux/*.img`). A new empty one on Linux: `truncate -s 256M my.img && mkfs.ext4 my.img`, then copy the files of `root.img` into it, or use it as a second disk (mount it after choosing it).
 - Writes are slow (about 100 KB/s: each sector goes through the firmware). Type `sync` before switching the board off or loading another core: the last seconds of writes may otherwise not be on the card yet (ext4 keeps the file system consistent anyway).
-- The programs on `root.img` (256 MB, about 36 MB used): `mc`, `vim`, `nano`, `less`, `htop`, `tmux`, `links`, `curl` (HTTPS, mbedTLS), `mkfs.ext4` and the other e2fsprogs. The disk reads slowly (about 280 KB/s), so the first start of a program is long: mc about 8 s, vim about 15 s; the next start comes from the cache (mc 0.4 s).
+- The programs on `root.img` (256 MB, about 45 MB used): `mc`, `vim`, `nano`, `less`, `htop`, `tmux`, `links`, `curl` (HTTPS, mbedTLS), `wget` (GNU, HTTPS with OpenSSL), `ssh`, `mkfs.ext4` and the other e2fsprogs. The disk reads slowly (about 280 KB/s), so the first start of a program is long: mc about 8 s, vim about 15 s; the next start comes from the cache (mc 0.4 s).
 - `kgroot=0` in the kernel command line (`src/dts/karabas.dts`) keeps the root in RAM even with an image.
 
 ## Consoles and keys
@@ -47,7 +47,7 @@ The network needs `root.img` (the RAM root has none). The Wi-Fi module of the bo
 - The module resolves the names itself: the Linux DNS points to an address of the tunnel (198.18.0.2), `nslookup` and `ping` tell nothing.
 - Outgoing TCP connections only, 5 at most at a time; no incoming connections, no UDP (but DNS).
 - Speed: about 45 KB/s down. An HTTPS handshake takes 15–25 s (the crypto at 75 MHz).
-- Programs: `curl` (HTTP / HTTPS), `links` (HTTP only: built without TLS), `ssh` / `scp` (the dropbear client; no server), busybox `wget` (HTTP only).
+- Programs: `curl`, `links`, `wget` (all with HTTP and HTTPS, the certificates checked against `/etc/ssl/certs`), `ssh` / `scp` (the dropbear client; no server). The RAM root (no `root.img`) has the busybox `wget` only, without HTTPS.
 - `/etc/default/kgnet`: `KGNET_ARGS="-b 115200"` for another speed of the module port, `-v` for a verbose log. Logs: `/var/log/kgnet.log`, `/var/log/hev.log`. Restart: `/etc/init.d/S45kgnet restart`.
 - Stopping the network resets the module, so the Wi-Fi menu and the other cores work with it as usual after Linux.
 
@@ -80,4 +80,4 @@ Tests: `src/sim/run_sbi.sh` (Verilator: OpenSBI on the SoC RTL, 4 s), `src/tools
 
 ## Licence and sources
 
-Our sources: GPL-3.0 (LICENSE). Imported parts keep their licences: VexRiscv MIT, LiteX and linux-on-litex-vexriscv BSD-2, the drivers in `src/br/drivers` GPL-2.0 (they are kernel code). The binaries of a release contain Linux and busybox (GPL-2.0), musl (MIT), OpenSBI (BSD-2), and `root.img` also the programs with their own licences (mc, nano GPL-3.0, vim Vim, curl curl, mbedTLS Apache-2.0, dropbear and hev-socks5-tunnel MIT and others, the full list in `manifest.csv`): the complete sources with all patches are the `legal-info` archive of the same release (buildroot `make legal-info`).
+Our sources: GPL-3.0 (LICENSE). Imported parts keep their licences: VexRiscv MIT, LiteX and linux-on-litex-vexriscv BSD-2, the drivers in `src/br/drivers` GPL-2.0 (they are kernel code). The binaries of a release contain Linux and busybox (GPL-2.0), musl (MIT), OpenSBI (BSD-2), and `root.img` also the programs with their own licences (mc, nano GPL-3.0, vim Vim, curl curl, wget GPL-3.0, mbedTLS and OpenSSL Apache-2.0, dropbear and hev-socks5-tunnel MIT and others, the full list in `manifest.csv`): the complete sources with all patches are the `legal-info` archive of the same release (buildroot `make legal-info`).
