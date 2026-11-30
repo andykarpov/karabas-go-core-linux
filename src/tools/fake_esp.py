@@ -3,7 +3,8 @@
 
 CIPMUX=1 + CIPRECVMODE=1 over real sockets: up to 2920 bytes per link kept (the socket is not read further:
 TCP window), +IPD,<id>,<total> when data comes, <id>,CLOSED at the remote close (the rest still readable),
-CIPRECVDATA / CIPSEND (> prompt, Recv N bytes, SEND OK) / CIPCLOSE / CIPSTATUS / RST (ready, WIFI GOT IP).
+CIPRECVDATA (new data counted by a +IPD before its reply, as the module does) / CIPRECVLEN? / CIPSEND (> prompt,
+Recv N bytes, SEND OK) / CIPCLOSE / CIPSTATUS / RST (ready, WIFI GOT IP).
 Prints the pty name on its first line.  fake_esp.py [--slow seconds per AT command]
 """
 import os, pty, select, socket, sys, time, tty
@@ -72,10 +73,20 @@ def line_cmd(c):
         l = links.get(i)
         if not l or not l["buf"]:
             out("\r\nERROR\r\n"); return
+        # as the module does: new data counted (+IPD with the total) before the reply of this read
+        if not l["closed"] and len(l["buf"]) < BUF:
+            try:
+                d = l["sock"].recv(BUF - len(l["buf"]))
+                if d:
+                    l["buf"] += d; out(f"+IPD,{i},{len(l['buf'])}\r\n")
+            except BlockingIOError:
+                pass
         d, l["buf"] = l["buf"][:n], l["buf"][n:]
         out(f"\r\n+CIPRECVDATA,{len(d)}:".encode() + d + b"\r\nOK\r\n")
         if l["closed"] and not l["buf"]:
             links.pop(i)
+    elif u == "AT+CIPRECVLEN?":
+        out("+CIPRECVLEN:" + ",".join(str(len(links[i]["buf"])) if i in links else "0" for i in range(5)) + "\r\n\r\nOK\r\n")
     elif u.startswith("AT+CIPCLOSE="):
         i = int(c[12:])
         l = links.pop(i, None)

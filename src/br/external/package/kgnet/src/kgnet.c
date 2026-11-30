@@ -128,7 +128,7 @@ struct link {
 static struct link L[NLINK];
 
 /* the command in flight: what ends it */
-enum { C_NONE, C_GEN, C_START, C_SEND, C_RECV, C_CLOSE };
+enum { C_NONE, C_GEN, C_START, C_SEND, C_RECV, C_CLOSE, C_LEN };
 static int cmd = C_NONE, cmd_link = -1, cmd_ok = 0, cmd_done = 0;
 static long long cmd_t0;
 static uint8_t sendbuf[CHUNK]; static int send_n = 0, send_written = 0;
@@ -152,6 +152,19 @@ static void on_line(const char *s)
 		return;
 	}
 	if (sscanf(s, "%d,CONNECT", &id) == 1 && strstr(s, ",CONNECT")) return;
+	if (!strncmp(s, "+CIPRECVLEN:", 12)) {
+		/* the bytes the module holds per link: the check of the +IPD counts */
+		const char *p = s + 12;
+		for (int i = 0; i < NLINK && *p; i++) {
+			int v = atoi(p);
+			if (L[i].fd >= 0 && L[i].hs == 3 && v > L[i].avail) {
+				DBG("link %d: %d bytes waiting, +IPD said %d", i, v, L[i].avail);
+				L[i].avail = v;
+			}
+			p = strchr(p, ','); if (!p) break; p++;
+		}
+		return;
+	}
 	if (!strncmp(s, "WIFI ", 5) || !strcmp(s, "ready") || !strncmp(s, "busy ", 5) ||
 	    !strncmp(s, "Recv ", 5) || !strncmp(s, "+CIPRECVDATA", 12)) {
 		if (!strncmp(s, "WIFI ", 5) || !strcmp(s, "ready")) LOG("module: %s", s);
@@ -193,6 +206,9 @@ static void uart_input(const uint8_t *b, int n)
 			line[line_n - 1] = 0;
 			raw_left = atoi(line + 13); raw_link = cmd_link; line_n = 0;
 			if (raw_left <= 0 || raw_left > CHUNK) raw_left = 0;
+			/* here, in the order of the stream: a +IPD after this line counts the bytes left after it */
+			L[raw_link].avail -= raw_left;
+			if (L[raw_link].avail < 0) L[raw_link].avail = 0;
 		}
 	}
 }
@@ -365,6 +381,7 @@ static int socks_hs(int i)
 /* ------------------------------------------------------------------ the scheduler: one AT command at a time */
 
 static int rr = 0;
+static long long last_len = 0;
 
 static void cmd_begin(int c, int i)
 {
@@ -375,6 +392,7 @@ static void cmd_begin(int c, int i)
 static void schedule(void)
 {
 	if (cmd != C_NONE) return;
+	int any = 0;
 	for (int k = 0; k < NLINK; k++) {
 		int i = (rr + k) % NLINK;
 		struct link *l = &L[i];
@@ -385,6 +403,7 @@ static void schedule(void)
 			rr = i + 1; return;
 		}
 		if (l->hs != 3) continue;
+		any = 1;
 		/* module -> client: room for a chunk */
 		if (l->avail > 0 && l->out_n == 0) {
 			int n = l->avail < CHUNK ? l->avail : CHUNK;
@@ -414,6 +433,13 @@ static void schedule(void)
 			}
 		}
 	}
+	/* nothing to do with open links: once a second ask the module what it holds (a lost +IPD stalls a link:
+	   the module, its buffer full, has nothing new to tell) */
+	if (any && now_ms() - last_len > 1000) {
+		last_len = now_ms();
+		cmd_begin(C_LEN, 0);
+		uart_cmd("AT+CIPRECVLEN?");
+	}
 }
 
 static void cmd_progress(void)
@@ -438,10 +464,8 @@ static void cmd_progress(void)
 		break;
 	case C_RECV:
 		if (!cmd_ok || recv_got == 0) l->avail = 0;
-		else {
-			l->avail -= recv_got; if (l->avail < 0) l->avail = 0;
-			if (recv_got < CHUNK && l->avail > 0 && recv_got < l->avail) {}
-		}
+		break;
+	case C_LEN:
 		break;
 	case C_SEND:
 		if (!cmd_ok) { LOG("link %d: send failed", cmd_link); l->cl_eof = 1; }

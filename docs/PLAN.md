@@ -313,3 +313,19 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   `S45kgnet`: kgnet → ждёт порт SOCKS → hev → `default dev tun0`, `resolv.conf`. dropbear только как клиент.
 - `src/tools/kgnet_test.sh` + `fake_esp.py` (эмулятор AT 1.7 на pty, секунды): 1 МБ по имени, 5 загрузок разом,
   300 КБ эхо, плохое имя, SIGTERM → AT+RST — всё проходит.
+
+Шаг 4 и первый запуск на Mini G (2026-11-30):
+- `ttyLXU1` (irq 2, base_baud 4687500), `kgnet` поднимает модуль на **921600** (AT+RST → ready → Wi-Fi →
+  CIPMUX/CIPRECVMODE → UART_CUR), S45kgnet → hev → `tun0` 198.18.0.1, `default dev tun0`, DNS 198.18.0.2.
+- hev 2.20 открывает только `AF_INET6`-сокеты, а IPv6 в ядре нет: патч пакета `0001-ipv4-only-kernel.patch`
+  (откат на AF_INET, v4-mapped адрес разворачивается).
+- Ошибка kgnet: `avail` уменьшался по окончании ответа CIPRECVDATA, а `+IPD` с новым итогом приходит раньше →
+  недосчёт, модуль с полным буфером молчит, 270 Б/с. Исправлено: вычитание при разборе заголовка
+  `+CIPRECVDATA,n:` (в порядке потока) + `AT+CIPRECVLEN?` раз в секунду при простое. fake_esp.py теперь шлёт
+  `+IPD` перед ответом чтения, как модуль: старый kgnet на нём падает, новый проходит.
+- Результат: http://example.com 200 через tun0; **1 МБ с ПК за 22.6 с (46 КБ/с), sha256 совпал** — 921600 без
+  потерь. Свободно ~22 МБ.
+- HTTPS через curl: «The certificate is not correctly signed by the trusted CA» на всех сайтах. При этом на плате
+  mbedTLS selftest 295/295, `cert_app` (mode=ssl через tun0) и своя проверка цепочки с профилем curl
+  (`profile_next`) — без флагов. Значит, дело в curl 8.20 + mbedTLS 3.6.6, не в сети; разбирается.
+- Отладка без консоли: `curl --data-binary @файл http://<ПК>:18090/` на приёмник ПК — через ту же сеть ESP.

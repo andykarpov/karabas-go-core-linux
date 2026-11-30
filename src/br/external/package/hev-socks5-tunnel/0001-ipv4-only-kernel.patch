@@ -1,0 +1,84 @@
+From: Claude <noreply@anthropic.com>
+Subject: [PATCH] socks5 client: an IPv4 socket when the kernel has no IPv6
+
+The Karabas Linux core runs a kernel without IPv6: socket(AF_INET6) fails, the
+connection to the SOCKS5 server (127.0.0.1) then goes over an AF_INET socket with
+the v4-mapped address unmapped.
+---
+diff -Nur a/src/core/src/hev-socks5-client.c b/src/core/src/hev-socks5-client.c
+--- a/src/core/src/hev-socks5-client.c	2026-11-30 16:45:35.586233040 +0100
++++ b/src/core/src/hev-socks5-client.c	2026-11-30 16:45:35.600314797 +0100
+@@ -274,7 +274,10 @@
+ {
+     HevSocks5Class *klass;
+     struct sockaddr_in6 saddr;
++    struct sockaddr_in sin;
+     struct sockaddr *sap;
++    socklen_t salen, dlen = sizeof (int);
++    int domain = 0;
+     int addr_family;
+     int timeout;
+     int fd, res;
+@@ -299,6 +302,22 @@
+     }
+ 
+     sap = (struct sockaddr *)&saddr;
++    salen = sizeof (saddr);
++    if (getsockopt (fd, SOL_SOCKET, SO_DOMAIN, &domain, &dlen) == 0 &&
++        domain == AF_INET) {
++        /* an IPv4 socket (no IPv6 in the kernel): the v4-mapped address */
++        if (!IN6_IS_ADDR_V4MAPPED (&saddr.sin6_addr)) {
++            hev_task_del_fd (hev_task_self (), fd);
++            hev_task_io_close (fd);
++            return -1;
++        }
++        memset (&sin, 0, sizeof (sin));
++        sin.sin_family = AF_INET;
++        sin.sin_port = saddr.sin6_port;
++        memcpy (&sin.sin_addr, &saddr.sin6_addr.s6_addr[12], 4);
++        sap = (struct sockaddr *)&sin;
++        salen = sizeof (sin);
++    }
+     klass = HEV_OBJECT_GET_CLASS (self);
+     res = klass->binder (HEV_SOCKS5 (self), fd, sap);
+     if (res < 0) {
+@@ -308,8 +327,7 @@
+         return -1;
+     }
+ 
+-    res = hev_task_io_socket_connect (fd, sap, sizeof (saddr), task_io_yielder,
+-                                      self);
++    res = hev_task_io_socket_connect (fd, sap, salen, task_io_yielder, self);
+     if (res < 0) {
+         LOG_I ("%p socks5 client connect", self);
+         hev_task_del_fd (hev_task_self (), fd);
+diff -Nur a/src/core/src/hev-socks5-misc.c b/src/core/src/hev-socks5-misc.c
+--- a/src/core/src/hev-socks5-misc.c	2026-11-30 16:45:35.583850309 +0100
++++ b/src/core/src/hev-socks5-misc.c	2026-11-30 16:45:35.600125589 +0100
+@@ -65,14 +65,18 @@
+     int fd, res, zero = 0;
+ 
+     fd = hev_task_io_socket_socket (AF_INET6, type, 0);
+-    if (fd < 0)
+-        return -1;
+-
+-    res = hev_task_io_socket_setsockopt (fd, IPPROTO_IPV6, IPV6_V6ONLY, &zero,
+-                                         sizeof (zero));
+-    if (res < 0) {
+-        hev_task_io_close (fd);
+-        return -1;
++    if (fd < 0) {
++        /* a kernel without IPv6: an IPv4 socket (the caller maps the address) */
++        fd = hev_task_io_socket_socket (AF_INET, type, 0);
++        if (fd < 0)
++            return -1;
++    } else {
++        res = hev_task_io_socket_setsockopt (fd, IPPROTO_IPV6, IPV6_V6ONLY,
++                                             &zero, sizeof (zero));
++        if (res < 0) {
++            hev_task_io_close (fd);
++            return -1;
++        }
+     }
+ 
+     res = hev_task_add_fd (task, fd, POLLIN | POLLOUT);
