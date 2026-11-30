@@ -70,16 +70,20 @@ CONFIG_SERIAL_8250=y
 CONFIG_SERIAL_8250_CONSOLE=y
 CONFIG_SERIAL_OF_PLATFORM=y
 
-# screen (lx_fb: simple-framebuffer mono1) and keyboard (lx_ps2: altera_ps2 + atkbd)
+# screen (Ф8 lx_video + lx_sram: kgfb, 8 bpp with a palette, fbcon scrolls by ywrap = the legacy acceleration)
+# and keyboard (lx_ps2: altera_ps2 + atkbd)
 CONFIG_VT=y
 CONFIG_VT_CONSOLE=y
 CONFIG_FB=y
-CONFIG_FB_SIMPLE=y
+CONFIG_FB_KARABAS=y
 CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_FRAMEBUFFER_CONSOLE_LEGACY_ACCELERATION=y
 CONFIG_FONTS=y
 CONFIG_FONT_8x16=y
 CONFIG_LOGO=y
-CONFIG_LOGO_LINUX_MONO=y
+CONFIG_LOGO_LINUX_CLUT224=y
+# CONFIG_LOGO_LINUX_MONO is not set
+# CONFIG_LOGO_LINUX_VGA16 is not set
 CONFIG_INPUT=y
 CONFIG_INPUT_KEYBOARD=y
 CONFIG_KEYBOARD_ATKBD=y

@@ -2,7 +2,7 @@
 
 [English version](README.md)
 
-Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, кэши по 4 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl, wget, ssh. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы, сеть через Wi-Fi-модуль платы (ESP8266). Графики нет.
+Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, кэши по 4 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl, wget, ssh. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы, сеть через Wi-Fi-модуль платы (ESP8266). Экран — цветной framebuffer (8 бит на точку, 256 цветов); X и графического рабочего стола нет.
 
 | Плата | Видео | Звук |
 |---|---|---|
@@ -18,7 +18,7 @@
 
 1. Возьмите из релиза на GitHub файлы `linux.kg`, `linux.img` и `root.img`.
 2. `linux.kg` — в корень SD-карты, `linux.img` и `root.img` — в каталог `/linux`.
-3. Выберите Linux в меню ядер. Прошивка загрузит `/linux/linux.img` (ядро со встроенным корнем в памяти, 6,5 МБ: около 10 с), затем на экране побежит лог ядра, а примерно через 20 с появится `buildroot login:`.
+3. Выберите Linux в меню ядер. Прошивка загрузит `/linux/linux.img` (ядро со встроенным корнем в памяти, 6,5 МБ: около 10 с), затем на экране побежит лог ядра, а примерно через 20 с появится `karabas login:`.
 4. Вход: `root` без пароля (машина `karabas`). Оболочка — bash с цветной подсказкой (код ошибки прошлой команды — красным) и цветным `ls`, `less` и `vim` по умолчанию: `/etc/profile.d/karabas.sh`. В корне в памяти (без `root.img`) — ash из busybox.
 
 ## Диск
@@ -31,7 +31,7 @@
 
 ## Консоли и клавиши
 
-- Экран: 640 × 480, 80 × 30 символов, белым по чёрному (консоль framebuffer Linux, tty1), с USB-клавиатурой платы.
+- Экран: 640 × 480, 80 × 30 символов в 16 цветах (консоль framebuffer Linux, tty1: `ls`, подсказка bash, mc и vim — в цвете), с USB-клавиатурой платы. Кадр (8 бит на точку через палитру из 256 цветов, `/dev/fb0`) лежит в SRAM платы; консоль прокручивается сдвигом начальной строки кадра. Новому `linux.kg` нужен `linux.img` того же релиза (дерево устройств — в `.kg`).
 - USB-порт платы (на Linux-хосте — порт `-if02`, скорость любая): последовательная консоль (ttyLXU0) со своим входом, `TERM=xterm-256color`: mc, htop и vim рисуют в 256 цветах (терминал на ПК должен быть совместим с xterm; иначе `export TERM=vt100`). Под нагрузкой порт платы переподключается каждые несколько секунд: удобнее терминал, который переоткрывает порт (`src/tools/serial_log.py` делает так для логов).
 - **Menu+F12** (пункт OSD Reset): перезапуск OpenSBI и Linux; ядро остаётся в памяти и заново не загружается.
 
@@ -53,7 +53,7 @@
 
 ## Чего нет
 
-- Графики: экран — однобитная текстовая консоль.
+- Графика: у текстовой консоли 16 цветов VT Linux (программы могут рисовать в `/dev/fb0` в 256); терминал на 256 цветов на экране — следующий шаг.
 - Входящих соединений и UDP (кроме DNS): сеть идёт через AT-команды модуля, см. [Сеть](#сеть).
 - Звука для Linux: плата пропускает линейный вход (на Mini / Mini G и синтезатор SAM2695) на выходы, звукового устройства у Linux нет.
 - MIDI, магнитофон: не используются.
@@ -61,7 +61,7 @@
 ## Как устроено
 
 - `src/rtl/lx_soc.v`: кластер VexRiscv-SMP из LiteX (CPU, CLINT, PLIC; сгенерирован один раз, `src/rtl/vexriscv_smp`), шина, SDRAM (`lx_sdram.v`, 32 МБ), загрузчик прошивки (OpenSBI и DTB из `.kg`, ядро из пункта OSD Kernel).
-- `lx_uart.v` (регистры UART LiteX, байты в USB-порт), `lx_fb.v` / `lx_video.v` (кадр, simple-framebuffer mono1), `lx_ps2.v` (регистры PS/2 Altera, байты клавиатуры от прошивки), `lx_blk.v` (диск), `lx_rtc.v` (часы); второй `lx_uart` с `lx_serial.v` (8N1, скорость задаётся регистром) — порт Wi-Fi-модуля (ttyLXU1), CTS модулю — от заполнения приёмного FIFO.
+- `lx_uart.v` (регистры UART LiteX, байты в USB-порт), `lx_sram.v` / `lx_video.v` (кадр в SRAM платы, 8 бит, палитра, начальная строка: драйвер `kgfb`), `lx_ps2.v` (регистры PS/2 Altera, байты клавиатуры от прошивки), `lx_blk.v` (диск), `lx_rtc.v` (часы); второй `lx_uart` с `lx_serial.v` (8N1, скорость задаётся регистром) — порт Wi-Fi-модуля (ttyLXU1), CTS модулю — от заполнения приёмного FIFO.
 - `src/dts/karabas.dts`: дерево устройств. `src/br`: настройка buildroot (`configure.sh`), конфиг ядра (`mkconfig.sh` → `linux.config`), драйверы `kgblk` и `rtc-karabas` (`drivers/`, `mkpatch.sh` → `linux-patches/`), `/init` корня в памяти (`board/post-build.sh`), урезание корня в памяти до busybox (`board/post-fakeroot.sh`), свои пакеты (`external/`: `kgnet` — SOCKS5 поверх AT-команд ESP8266, `hev-socks5-tunnel`).
 - `docs/PLAN.md`: фазы, замеры, решения.
 
@@ -76,7 +76,7 @@ make rom image disk BR_OUT=<каталог сборки>        # roms/ (OpenSBI
 make go mini minig                                 # битстримы и linux.kg
 ```
 
-Тесты: `src/sim/run_sbi.sh` (Verilator: OpenSBI на RTL SoC, 4 с), `src/tools/qemu_boot.sh` (ядро и корень в памяти в qemu-system-riscv32 с набором инструкций нашего CPU), `src/tools/qemu_apps.py` (программы образа диска в qemu: версии, tmux, экраны mc и vim), `src/tools/kgnet_test.sh` (kgnet на ПК против эмулятора модуля `fake_esp.py`: загрузки, 5 соединений, отправка), `src/sim/tb_esp_uart.v` (iverilog: UART модуля).
+Тесты: `src/sim/run_sbi.sh` (Verilator: OpenSBI на RTL SoC, 4 с), `src/tools/qemu_boot.sh` (ядро и корень в памяти в qemu-system-riscv32 с набором инструкций нашего CPU), `src/tools/qemu_apps.py` (программы образа диска в qemu: версии, tmux, экраны mc и vim), `src/tools/kgnet_test.sh` (kgnet на ПК против эмулятора модуля `fake_esp.py`: загрузки, 5 соединений, отправка), `src/sim/tb_esp_uart.v` (iverilog: UART модуля), `src/sim/tb_video.v` (iverilog: контроллер SRAM и видео с моделью SRAM).
 
 ## Лицензия и исходники
 

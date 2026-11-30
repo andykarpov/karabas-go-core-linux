@@ -1,6 +1,6 @@
 #!/bin/bash
 # The kernel patch of the core (src/br/linux-patches/0001-karabas-drivers.patch): the drivers of src/br/drivers
-# (kgblk: the disk, rtc-karabas: the clock) with their Kconfig / Makefile lines, and the speed of the liteuart
+# (kgblk: the disk, rtc-karabas: the clock, Ф8 kgfb: the screen) with their Kconfig / Makefile lines, and the speed of the liteuart
 # (Ф7: the ESP8266 port), against the Linux release tarball with the patches of linux-on-litex-vexriscv that touch
 # drivers/block, drivers/rtc or the liteuart (buildroot applies those first: 0019 LiteSATA changes
 # drivers/block/Kconfig and Makefile, 0021 the liteuart rx irqs).
@@ -11,7 +11,8 @@ LP=$(cd "${2:?litex patches dir}" && pwd)
 D=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 V=$(basename "$T" .tar.xz)
-tar -C "$W" -xJf "$T" "$V/drivers/block" "$V/drivers/rtc" "$V/drivers/tty/serial/liteuart.c"
+tar -C "$W" -xJf "$T" "$V/drivers/block" "$V/drivers/rtc" "$V/drivers/tty/serial/liteuart.c" \
+	"$V/drivers/video/fbdev/Kconfig" "$V/drivers/video/fbdev/Makefile"
 for p in "$LP"/*.patch; do
 	files=$(grep '^+++ b/' "$p" | sed 's#^+++ b/##; s#\t.*##')
 	echo "$files" | grep -qvE '^drivers/(block/|rtc/|tty/serial/liteuart\.c$)' && continue
@@ -19,12 +20,15 @@ for p in "$LP"/*.patch; do
 	echo "base: $(basename "$p")"
 done
 mkdir -p "$W/a/drivers" "$W/b/drivers"
-for f in block/Kconfig block/Makefile rtc/Kconfig rtc/Makefile tty/serial/liteuart.c; do
+for f in block/Kconfig block/Makefile rtc/Kconfig rtc/Makefile tty/serial/liteuart.c \
+	video/fbdev/Kconfig video/fbdev/Makefile; do
 	mkdir -p "$W/a/drivers/$(dirname $f)" "$W/b/drivers/$(dirname $f)"
 	cp "$W/$V/drivers/$f" "$W/a/drivers/$f"; cp "$W/$V/drivers/$f" "$W/b/drivers/$f"
 done
 cp "$D/drivers/kgblk.c" "$W/b/drivers/block/"
 cp "$D/drivers/rtc-karabas.c" "$W/b/drivers/rtc/"
+mkdir -p "$W/b/drivers/video/fbdev"
+cp "$D/drivers/kgfb.c" "$W/b/drivers/video/fbdev/"
 python3 - "$W/b/drivers" <<'EOP'
 import sys
 d = sys.argv[1]
@@ -72,10 +76,22 @@ ins(u, "	/* values not from device tree */", """	/* karabas: the clock of the bi
 	of_property_read_u32(pdev->dev.of_node, "clock-frequency", &port->uartclk);
 
 """)
+ins(d + "/video/fbdev/Kconfig", "config FB_GOLDFISH", """config FB_KARABAS
+	tristate "Karabas Linux core screen"
+	depends on FB && OF && HAS_IOMEM
+	select FB_IOMEM_HELPERS
+	help
+	  The screen of the Karabas Go / Mini / Mini G Linux core
+	  (karabas-go-core-linux): 640x480, 8 bits a pixel through a palette
+	  of 256 colours, the frame in the SRAM of the board, scrolled by
+	  its start line (ywrap).
+
+""")
+ins(d + "/video/fbdev/Makefile", "obj-$(CONFIG_FB_GOLDFISH)         += goldfishfb.o\n", "obj-$(CONFIG_FB_KARABAS)          += kgfb.o\n", after=True)
 ins(d + "/rtc/Makefile", "obj-$(CONFIG_RTC_DRV_GOLDFISH)	+= rtc-goldfish.o\n", "obj-$(CONFIG_RTC_DRV_KARABAS)	+= rtc-karabas.o\n", after=True)
 EOP
 mkdir -p "$D/linux-patches"
 rm -f "$D"/linux-patches/*.patch
-{ printf 'From: Claude <noreply@anthropic.com>\nSubject: [PATCH] karabas: kgblk (the disk), rtc-karabas (the clock), the liteuart speed of the Karabas Linux core\n\n---\n'
+{ printf 'From: Claude <noreply@anthropic.com>\nSubject: [PATCH] karabas: kgblk (the disk), rtc-karabas (the clock), kgfb (the screen), the liteuart speed of the Karabas Linux core\n\n---\n'
   cd "$W" && diff -Nur a b || true; } > "$D/linux-patches/0001-karabas-drivers.patch"
 echo "$D/linux-patches/0001-karabas-drivers.patch: $(grep -c '^+++' "$D/linux-patches/0001-karabas-drivers.patch") files"

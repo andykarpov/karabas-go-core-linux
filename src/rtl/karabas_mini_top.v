@@ -13,9 +13,9 @@
  audio), clk_hdmi / clk_hdmi_n 125 MHz (the serialiser), clk_8 8.33 MHz (FT_CLK_OUT).
 
  Memory: everything in the SDRAM (lx_soc: Image at 0 from the FL item Kernel, the DTB and OpenSBI from the
- ROMs of the .kg); the frame of the text console in block RAM (lx_fb); the SRAM is unused.
- Video: lx_video (640 x 480 x 1 bit of lx_fb = the Linux simple-framebuffer, fbcon on tty1), the OSD of link v2
- over it, HDMI. Syncs negative.
+ ROMs of the .kg); the frame of the screen in the SRAM (lx_sram, Ф8: 640 x 1024 x 8 bits, the kgfb driver).
+ Video: lx_video in lx_soc (640 x 480 of the frame through a palette of 256 colours, fbcon on tty1), the OSD of
+ link v2 over it, HDMI. Syncs negative.
  Clock: the DS1307 registers of kg_mcu2 (rtc_mode 1) <-> lx_rtc (rtc-karabas driver).
  Disk: slot 1 of the file mounter (OSD item Disk, /linux/root.img) <-> lx_blk (kgblk driver).
  Console: port 0 of kg_mcu2 (the USB serial) <-> lx_uart (liteuart registers, ttyLXU0); the keyboard: the PS/2
@@ -123,17 +123,12 @@ assign WWR_N = 1'b1;
 assign WRESET_N = 1'b1;
 assign WD = 16'bz;
 
+assign ESP_RESET_N = 1'bz;
 assign ESP_BOOT_N = 1'bz;
 
 assign TAPE_OUT = 1'b0;
 assign FT_RESET = 1'b1;
 assign MIDI_TX = 1'b1;
-
-// the SRAM: unused (not selected)
-assign MA = 21'd0;
-assign MD = 16'bz;
-assign MWR_N = 2'b11;
-assign MRD_N = 2'b11;
 
 // FLASH_CS_N (T3) is the SDRAM /CS of Mini G2 (rev G: tied low on the board): always selected
 assign FLASH_CS_N = 1'b0;
@@ -305,17 +300,18 @@ wire sw_reset = sw[0*8];
 
 // ------------------------------------------------------------------ the SoC
 
-wire [15:0] sdr_dq_o, sdr_dq_oe_n;
+wire [15:0] sdr_dq_o, sdr_dq_oe_n, md_o, md_oe_n;
 genvar gi;
 generate
 	for (gi = 0; gi < 16; gi = gi + 1) begin : g_io
 		assign SDR_DQ[gi] = sdr_dq_oe_n[gi] ? 1'bz : sdr_dq_o[gi];
+		assign MD[gi] = md_oe_n[gi] ? 1'bz : md_o[gi];
 	end
 endgenerate
 
 wire cpu_run, kernel_loaded;
-wire [13:0] fb_vadr;
-wire [31:0] fb_vdat;
+wire [23:0] vid_rgb;
+wire vid_hs, vid_vs, vid_de;
 
 // the ESP8266 (Ф7): the second UART of the SoC on its pins (UART_RX from the module, UART_TX to it, UART_CTS:
 // 1 = the module stops sending)
@@ -323,14 +319,7 @@ wire esp_txd, esp_cts;
 assign UART_RX = 1'bz;
 assign UART_TX = esp_txd;
 assign UART_CTS = esp_cts;
-// the module back to its stored settings (115200, CIPMUX 0) at the start and at the Reset item: ESP_RESET_N low
-// for 2^22 clocks (56 ms), then Z (the pull-up of the board), as the boot core. ESP_BOOT_N stays Z (boot from flash).
-// The Mini G has no ESP_RESET_N: the firmware resets the module at every core load and at the Reset item.
-reg [22:0] esp_rst_cnt = 23'd0;
-always @(posedge clk_sys)
-	if (areset | sw_reset) esp_rst_cnt <= 23'd0;
-	else if (!esp_rst_cnt[22]) esp_rst_cnt <= esp_rst_cnt + 1'd1;
-assign ESP_RESET_N = esp_rst_cnt[22] ? 1'bz : 1'b0;
+// (no ESP_RESET_N on the Mini G: the firmware resets the module at every core load and at the Reset item)
 
 lx_soc soc (
 	.clk(clk_sys),
@@ -346,20 +335,14 @@ lx_soc soc (
 	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_do(rtc_do),
 	.esp_rxd(UART_RX), .esp_txd(esp_txd), .esp_cts(esp_cts),
 	.kbd_code(ps2_code), .kbd_wr(ps2_wr & ~ps2_kind),   // set 2 bytes only (the firmware sends XT bytes too)
-	.clk_pix(clk_pix), .fb_vadr(fb_vadr), .fb_vdat(fb_vdat),
+	.clk_pix(clk_pix), .vid_rgb(vid_rgb), .vid_hs(vid_hs), .vid_vs(vid_vs), .vid_de(vid_de),
+	.sram_a(MA), .sram_d_i(MD), .sram_d_o(md_o), .sram_d_oe_n(md_oe_n), .sram_we_n(MWR_N), .sram_oe_n(MRD_N),
 	.cpu_run(cpu_run), .kernel_loaded(kernel_loaded),
 	.sdr_a(SDR_A), .sdr_ba(SDR_BA), .sdr_dq_i(SDR_DQ), .sdr_dq_o(sdr_dq_o), .sdr_dq_oe_n(sdr_dq_oe_n),
 	.sdr_dqm(SDR_DQM), .sdr_ras_n(SDR_RAS_N), .sdr_cas_n(SDR_CAS_N), .sdr_we_n(SDR_WE_N)
 );
 
-// ------------------------------------------------------------------ video
-
-wire [23:0] vid_rgb;
-wire vid_hs, vid_vs, vid_de;
-lx_video video (
-	.clk_pix(clk_pix), .show(cpu_run), .fb_adr(fb_vadr), .fb_dat(fb_vdat),
-	.rgb(vid_rgb), .hs(vid_hs), .vs(vid_vs), .de(vid_de)
-);
+// ------------------------------------------------------------------ video (from lx_soc), the OSD
 
 wire [23:0] osd_rgb;
 wire osd_hs, osd_vs, osd_de;
