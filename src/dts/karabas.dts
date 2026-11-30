@@ -71,15 +71,8 @@
             reg = <0x40000000 0x2000000>;
         };
 
-        reserved-memory {
-            #address-cells = <1>;
-            #size-cells    = <1>;
-            ranges;
-
-            opensbi@40f00000 {
-                reg = <0x40f00000 0x80000>;
-            };
-        };
+        /* no reserved-memory for OpenSBI: it adds its own (mmode_resv0/1) to the DTB it passes on; a second
+           node made the kernel print "OF: reserved mem: OVERLAP DETECTED" */
 
         soc {
             #address-cells = <1>;
