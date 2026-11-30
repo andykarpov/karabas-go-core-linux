@@ -1,14 +1,27 @@
 #!/bin/bash
 # The kernel patch of the core (src/br/linux-patches/0001-karabas-drivers.patch): the drivers of src/br/drivers
-# (kgblk: the disk, rtc-karabas: the clock) with their Kconfig / Makefile lines, against the Linux release tarball.
-#   mkpatch.sh <linux-6.12.tar.xz>      (buildroot keeps it in dl/linux/)
+# (kgblk: the disk, rtc-karabas: the clock) with their Kconfig / Makefile lines, against the Linux release tarball
+# with the patches of linux-on-litex-vexriscv that touch drivers/block or drivers/rtc (buildroot applies those first:
+# 0019 LiteSATA changes drivers/block/Kconfig and Makefile).
+#   mkpatch.sh <linux-6.12.tar.xz> <linux-on-litex-vexriscv/buildroot/patches/linux/6.12>
 set -eu
 T=$(cd "$(dirname "${1:?tarball}")" && pwd)/$(basename "$1")
+LP=$(cd "${2:?litex patches dir}" && pwd)
 D=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 V=$(basename "$T" .tar.xz)
-tar -C "$W" -xJf "$T" "$V/drivers/block/Kconfig" "$V/drivers/block/Makefile" "$V/drivers/rtc/Kconfig" "$V/drivers/rtc/Makefile"
-mkdir -p "$W/a" && mv "$W/$V/drivers" "$W/a/" && cp -r "$W/a" "$W/b"
+tar -C "$W" -xJf "$T" "$V/drivers/block" "$V/drivers/rtc"
+for p in "$LP"/*.patch; do
+	files=$(grep '^+++ b/' "$p" | sed 's#^+++ b/##; s#\t.*##')
+	echo "$files" | grep -qvE '^drivers/(block|rtc)/' && continue
+	patch -s -d "$W/$V" -p1 < "$p"
+	echo "base: $(basename "$p")"
+done
+mkdir -p "$W/a/drivers" "$W/b/drivers"
+for f in block/Kconfig block/Makefile rtc/Kconfig rtc/Makefile; do
+	mkdir -p "$W/a/drivers/$(dirname $f)" "$W/b/drivers/$(dirname $f)"
+	cp "$W/$V/drivers/$f" "$W/a/drivers/$f"; cp "$W/$V/drivers/$f" "$W/b/drivers/$f"
+done
 cp "$D/drivers/kgblk.c" "$W/b/drivers/block/"
 cp "$D/drivers/rtc-karabas.c" "$W/b/drivers/rtc/"
 python3 - "$W/b/drivers" <<'EOP'
