@@ -226,3 +226,20 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   USB); Go и Mini на платах не запускались.
 - legal-info для релиза: `README`, `buildroot.config`, `manifest.csv`, `licenses/`, `sources/` (исходники ядра с
   патчами linux-on-litex и нашим `0001-karabas-drivers.patch`, busybox, musl, gcc, OpenSBI) без host-sources, 248 MB.
+
+## Решения пользователя (2026-11-30, после релиза 26113001)
+
+- Порядок: **Ф6 — программы** (mc и прочее), **Ф7 — сеть**.
+- Сеть — вариант А: прошивка ESP8266 остаётся стандартной AT (CRISS и настройка Wi-Fi в меню работают как
+  раньше); в FPGA второй UART (`lx_uart`) на ESP, в Linux демон: `tun0` + tun2socks → SOCKS-сервер → `AT+CIPSTART`
+  / `CIPSEND` (до 5 соединений, DNS через `AT+CIPDOMAIN`, без входящих). Скорость UART ESP поднимается до
+  **921600 через `AT+UART_CUR`** (не сохраняется во flash ESP: после сброса снова 115200).
+
+## Ф6 — программы (план)
+
+- Два корня: `linux.img` — маленький initramfs (busybox, musl, `/init`, getty), всё остальное только в
+  `root.img` (ext4, 256 MB). Без образа система работает из памяти с одним busybox.
+  Как: buildroot без `BR2_TARGET_ROOTFS_INITRAMFS`; post-image собирает малое дерево из `target/` и перелинковывает
+  ядро с `CONFIG_INITRAMFS_SOURCE` на него (то же, что делает сам buildroot для initramfs, но со своим списком).
+- Пакеты: mc (glib2, slang), nano, vim, less, htop, tmux, links, dropbear (клиент), wget, libcurl (curl) с TLS,
+  e2fsprogs. Проверка: размеры, свободная память, время запуска mc с образа.
