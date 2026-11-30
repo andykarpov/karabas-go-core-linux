@@ -36,7 +36,7 @@ verilog work "rtl/vexriscv_smp/VexRiscvLitexSmpCluster_R0x40f00000Cc1_Iw32Is4096
 verilog work "rtl/lx_sdram.v"
 verilog work "rtl/lx_uart.v"
 verilog work "rtl/lx_serial.v"
-verilog work "rtl/lx_fb.v"
+verilog work "rtl/lx_sram.v"
 verilog work "rtl/lx_ps2.v"
 verilog work "rtl/lx_blk.v"
 verilog work "rtl/lx_rtc.v"

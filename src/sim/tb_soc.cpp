@@ -9,12 +9,13 @@
 //   SDRAM model: commands at the rising edge, CAS latency 2, DQM on writes; checks: READ / WRITE to a closed
 //   bank, tRCD / tRP < 2, ACTIVE to an open bank, REFRESH with a bank open, refresh interval > 7.8 us.
 //
-// Ф2: --shot f.pbm writes the frame of lx_fb (read through its video port at the end) as a 640x480 PBM;
+// Ф8: a model of the SRAM pins (lx_sram: the frame); --shot f.ppm writes frame lines 0..479 (YOFF not applied) through
+// the palette of rtl/xterm256.hex (the colours the driver sets are not seen) as a 640x480 PPM;
 // --keys "hex ..." sends keyboard bytes (set 2) after the stop text / the end of the console input, one per 20000 clocks,
 // and the run goes on for --after Mcycles more.
 //
 // usage: tb_soc [--pre f@0xOFF]... [--ld k:s:f@0xOFF]... [--kernel-pre] [--max Mcycles] [--stop text] [--stdin f]
-//               [--shot f.pbm] [--keys "hex ..."] [--after Mcycles]
+//               [--shot f.ppm] [--keys "hex ..."] [--after Mcycles]
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -84,11 +85,13 @@ int main(int argc, char **argv) {
     t->reset = 1;
     t->ld_kind = 0; t->ld_slot = 0; t->ld_active = 0; t->ld_addr = 0; t->ld_data = 0; t->ld_wr = 0;
     t->con_in_data = 0; t->con_in_wr = 0; t->con_out_full = 0;
-    t->kbd_code = 0; t->kbd_wr = 0; t->clk_pix = 0; t->fb_vadr = 0; t->esp_rxd = 1;
+    t->kbd_code = 0; t->kbd_wr = 0; t->clk_pix = 0; t->esp_rxd = 1;
     t->sdc_img_mounted = 0; t->sdc_img_size = 0; t->img_wp = 0; t->sdc_busy = 0; t->sdc_done = 0; t->sdc_error = 0;
     t->sdc_byte_in_strobe = 0; t->sdc_byte_addr = 0; t->sdc_byte_in_data = 0;
     t->rtc_do = 0;
     t->sdr_dq_i = 0;
+    std::vector<uint16_t> sram(1 << 21, 0);
+    uint8_t we_prev = 3;
 
     bool open[4] = {false, false, false, false};
     uint32_t row[4] = {0, 0, 0, 0};
@@ -138,9 +141,19 @@ int main(int argc, char **argv) {
 
         t->kbd_wr = 0;
         if (stop_seen && key_pos < keys.size() && ++key_wait >= 20000) { key_wait = 0; t->kbd_code = keys[key_pos++]; t->kbd_wr = 1; }
+        // the SRAM: read data while /OE is low (no delay: functional), a lane written at the rising edge of its /WE
+        t->sram_d_i = (t->sram_oe_n != 3) ? sram[t->sram_a & 0x1fffff] : 0xdead;
         bool pe = (cyc % 3) == 0;
         t->clk = 0; if (pe) t->clk_pix = 0; t->eval();
         t->clk = 1; if (pe) t->clk_pix = 1; t->eval();
+        {
+            uint8_t we = t->sram_we_n & 3;
+            uint16_t &m = sram[t->sram_a & 0x1fffff];
+            if ((we_prev & 1) == 0 && (we & 1)) m = (m & 0xff00) | (t->sram_d_o & 0x00ff);
+            if ((we_prev & 2) == 0 && (we & 2)) m = (m & 0x00ff) | (t->sram_d_o & 0xff00);
+            if (we != 3 && t->sram_d_oe_n != 0) err("SRAM /WE without MD driven", 0);
+            we_prev = we;
+        }
         cyc++;
         if (cyc >= end_at) done = true;
         if (t->cpu_run && !run_at) { run_at = cyc; fprintf(stderr, "CPU runs at cycle %llu\n", (unsigned long long)cyc); }
@@ -189,20 +202,17 @@ int main(int argc, char **argv) {
         rd.erase(std::remove_if(rd.begin(), rd.end(), [&](const Rd &r) { return k > r.at + 3; }), rd.end());
     }
     if (shot) {
-        // the frame through the video port of lx_fb (clk_pix only: the CPU side is idle for this)
-        std::vector<uint32_t> fbw(9600);
-        for (int w = 0; w < 9600; w++) {
-            t->fb_vadr = w;
-            for (int k = 0; k < 2; k++) { t->clk_pix = 0; t->eval(); t->clk_pix = 1; t->eval(); }
-            fbw[w] = t->fb_vdat;
-        }
+        // the frame from the SRAM model: byte x of line y = pixel x (even x = the low byte), the palette of xterm256.hex
+        uint32_t pal[256] = {0};
+        FILE *pf = fopen("../rtl/xterm256.hex", "r");
+        for (int i = 0; pf && i < 256; i++) if (fscanf(pf, "%x", &pal[i]) != 1) break;
+        if (pf) fclose(pf);
         FILE *pp = fopen(shot, "wb");
-        fprintf(pp, "P4 640 480\n");
-        // PBM: 1 = black, the leftmost pixel in bit 7; lx_fb: 1 = white (MONO10), the leftmost pixel in bit 0
-        for (int w = 0; w < 9600; w++) for (int b = 0; b < 4; b++) {
-            uint8_t v = (uint8_t)(fbw[w] >> (8 * b)), m = 0;
-            for (int k = 0; k < 8; k++) if (v & (1 << k)) m |= 0x80 >> k;
-            fputc((uint8_t)~m, pp);
+        fprintf(pp, "P6 640 480 255\n");
+        for (int y = 0; y < 480; y++) for (int x = 0; x < 640; x++) {
+            uint16_t h = sram[y * 320 + x / 2];
+            uint32_t c = pal[(x & 1) ? h >> 8 : h & 0xff];
+            fputc(c >> 16, pp); fputc((c >> 8) & 0xff, pp); fputc(c & 0xff, pp);
         }
         fclose(pp);
     }

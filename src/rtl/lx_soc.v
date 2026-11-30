@@ -12,11 +12,12 @@
      0x40000000 Image (the FL item, kind 2 slot 0: /linux/linux.img, initramfs built in)
      0x40ef0000 the DTB      (a ROM of the .kg, kind 0, address 0xef0000)
      0x40f00000 OpenSBI      (a ROM of the .kg, kind 0, address 0xf00000) = the reset vector of the cluster
-   0x50000000 the frame of the text console (lx_fb, Ф2): 640 x 480 x 1 bit, 38400 bytes (simple-framebuffer mono1)
+   0x50000000 the SRAM of the board, 4 MB (lx_sram, Ф8): the frame of the screen, 640 x 1024 x 8 bits (kgfb driver)
    0xf0001000 UART (lx_uart, liteuart registers)
    0xf0002000 keyboard (lx_ps2, altera_ps2 registers, Ф2); PLIC source 2
    0xf0004000 clock (lx_rtc, Ф4: the DS1307 registers of kg_mcu2, rtc-karabas driver)
    0xf0003000 disk (lx_blk, Ф3: the image in slot 1 of the file mounter, kgblk driver); PLIC source 3
+   0xf0006000 video (lx_video, Ф8: CTRL, YOFF, the palette)
    0xf0005000 UART of the ESP8266 (Ф7: lx_uart + lx_serial on the pins, fifos 2 KB, DIV at 0x20); PLIC source 4
    0xf0010000 CLINT (64 KB, in the cluster)
    0xf0c00000 PLIC (4 MB, in the cluster); source 1 = the UART
@@ -79,10 +80,20 @@ module lx_soc #(
 	output wire rtc_cs,
 	input wire [7:0] rtc_do,
 
-	// the frame for the video (clk_pix)
+	// the video (clk_pix): 640 x 480 of the frame in the SRAM, syncs high active
 	input wire clk_pix,
-	input wire [13:0] fb_vadr,
-	output wire [31:0] fb_vdat,
+	output wire [23:0] vid_rgb,
+	output wire vid_hs,
+	output wire vid_vs,
+	output wire vid_de,
+
+	// SRAM pins (the tristate of MD in the top)
+	output wire [20:0] sram_a,
+	input wire [15:0] sram_d_i,
+	output wire [15:0] sram_d_o,
+	output wire [15:0] sram_d_oe_n,
+	output wire [1:0] sram_we_n,
+	output wire [1:0] sram_oe_n,
 
 	// state
 	output wire cpu_run,
@@ -142,12 +153,13 @@ wire uart_irq, ps2_irq, blk_irq, esp_irq;
 
 // byte address = { p_adr, 2'b00 }
 wire s_sd = p_adr[29:23] == 7'b0100000;             // 0x40000000..0x41ffffff
-wire s_fb = p_adr[29:14] == (32'h50000000 >> 16);    // 0x50000000..0x5000ffff
+wire s_fb = p_adr[29:20] == (32'h50000000 >> 22);    // 0x50000000..0x503fffff (the SRAM)
 wire s_uart = p_adr[29:6] == (32'hf0001000 >> 8);    // 0xf0001000..0xf00010ff
 wire s_ps2 = p_adr[29:6] == (32'hf0002000 >> 8);     // 0xf0002000..0xf00020ff
 wire s_blk = p_adr[29:10] == (32'hf0003000 >> 12);   // 0xf0003000..0xf0003fff
 wire s_rtc = p_adr[29:6] == (32'hf0004000 >> 8);     // 0xf0004000..0xf00040ff
 wire s_esp = p_adr[29:6] == (32'hf0005000 >> 8);     // 0xf0005000..0xf00050ff
+wire s_vid = p_adr[29:10] == (32'hf0006000 >> 12);   // 0xf0006000..0xf0006fff
 wire s_clint = p_adr[29:14] == (32'hf0010000 >> 16); // 0xf0010000..0xf001ffff
 wire s_plic = p_adr[29:20] == (32'hf0c00000 >> 22);  // 0xf0c00000..0xf0ffffff
 wire p_req = p_cyc & p_stb;
@@ -257,15 +269,29 @@ lx_serial serial_esp (
 );
 assign esp_cts = esp_rx_hi;
 
-// ------------------------------------------------------------------ the frame, the keyboard
+// ------------------------------------------------------------------ the frame (SRAM), the video, the keyboard
 
-wire f_ack, k_ack;
-wire [31:0] f_dat, k_dat;
-lx_fb fb (
+wire f_ack, v_ack, k_ack;
+wire [31:0] f_dat, v_dat, k_dat;
+wire vid_req, vid_we;
+wire [20:0] vid_adr;
+wire [8:0] vid_len, vid_wa;
+wire [15:0] vid_wd;
+lx_sram sram (
 	.clk(clk),
 	.wb_cyc(p_cyc & s_fb & ~cpu_reset), .wb_stb(p_stb & s_fb & ~cpu_reset), .wb_we(p_we), .wb_sel(p_sel),
-	.wb_adr(p_adr[13:0]), .wb_dat_i(p_dat_o), .wb_dat_o(f_dat), .wb_ack(f_ack),
-	.clk_pix(clk_pix), .v_adr(fb_vadr), .v_dat(fb_vdat)
+	.wb_adr(p_adr[19:0]), .wb_dat_i(p_dat_o), .wb_dat_o(f_dat), .wb_ack(f_ack),
+	.vid_req(vid_req), .vid_adr(vid_adr), .vid_len(vid_len), .vid_we(vid_we), .vid_wa(vid_wa), .vid_wd(vid_wd),
+	.vid_busy(),
+	.MA(sram_a), .MD_I(sram_d_i), .MD_O(sram_d_o), .MD_OE_N(sram_d_oe_n), .MWR_N(sram_we_n), .MRD_N(sram_oe_n)
+);
+lx_video video (
+	.clk_sys(clk), .reset(cpu_reset),
+	.wb_cyc(p_cyc & s_vid & ~cpu_reset), .wb_stb(p_stb & s_vid & ~cpu_reset), .wb_we(p_we), .wb_adr(p_adr[9:0]),
+	.wb_dat_i(p_dat_o), .wb_dat_o(v_dat), .wb_ack(v_ack),
+	.cpu_run(~cpu_reset),
+	.vid_req(vid_req), .vid_adr(vid_adr), .vid_len(vid_len), .vid_we(vid_we), .vid_wa(vid_wa), .vid_wd(vid_wd),
+	.clk_pix(clk_pix), .rgb(vid_rgb), .hs(vid_hs), .vs(vid_vs), .de(vid_de)
 );
 
 lx_ps2 ps2 (
@@ -305,7 +331,7 @@ lx_rtc rtc (
 // ------------------------------------------------------------------ the rest of the bus: ack, 0
 
 reg z_ack = 1'b0;
-wire s_none = ~(s_sd | s_fb | s_uart | s_ps2 | s_blk | s_rtc | s_esp | s_clint | s_plic);
+wire s_none = ~(s_sd | s_fb | s_vid | s_uart | s_ps2 | s_blk | s_rtc | s_esp | s_clint | s_plic);
 always @(posedge clk)
 	z_ack <= p_req & s_none & ~z_ack & ~cpu_reset;
 
@@ -313,6 +339,7 @@ always @(*) begin
 	p_ack = 1'b0; p_dat_i = 32'd0;
 	if (s_sd) begin p_ack = (own == O_CPU) & sd_ack; p_dat_i = sd_dat; end
 	else if (s_fb) begin p_ack = f_ack; p_dat_i = f_dat; end
+	else if (s_vid) begin p_ack = v_ack; p_dat_i = v_dat; end
 	else if (s_uart) begin p_ack = u_ack; p_dat_i = u_dat; end
 	else if (s_ps2) begin p_ack = k_ack; p_dat_i = k_dat; end
 	else if (s_blk) begin p_ack = b_ack; p_dat_i = b_dat; end
