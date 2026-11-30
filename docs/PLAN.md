@@ -290,3 +290,12 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
    затем рабочая), при выходе — `AT+RST`. `hev-socks5-tunnel` (tun0 → SOCKS5), маршрут по умолчанию, `resolv.conf`
    на локальный DNS (UDP 53 через тот же `CIPDOMAIN`, только A-записи).
 6. dropbear (клиент ssh), wget / curl / links через tun0, init-скрипт `S40network`. README.
+
+Шаг 1 сделан (2026-11-30, Mini G, через `AT+KARABAS=esp`, сервер на ПК отдаёт 3000 байт и закрывает):
+- `CIPMUX=1` + `CIPRECVMODE=1`: ESP держит до **2920 байт** на соединение (2 MSS) и дальше окно закрыто — у каждого
+  соединения свой контроль потока. `+IPD,<id>,<len>` — сколько всего лежит в буфере (уведомление, без данных);
+  `AT+CIPRECVDATA=<id>,<n>` → `+CIPRECVDATA,<n>:<байты>\r\nOK`; `AT+CIPRECVLEN?` → `+CIPRECVLEN:a,b,c,d,e`.
+- Закрытие сервером: `+IPD,0,952` и `0,CLOSED` приходят, когда буфер освобождается; **остаток читается после
+  `CLOSED`** (3000 из 3000, байты верны). Чтение пустого — `ERROR`.
+- 5 соединений одновременно — ок (`CIPSTATUS`). `CIPMUX=0` при открытых соединениях — `link is builded` / ERROR.
+- `AT+RST` возвращает `UART_DEF` и `CIPMUX:0`.
