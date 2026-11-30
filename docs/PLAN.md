@@ -306,6 +306,7 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   CTS = приём ≥ 3/4. Go / Mini: `ESP_RESET_N` низкий 2^22 тактов при старте и по Reset. Тест
   `src/sim/tb_esp_uart.v` (iverilog, 5 с): петля 300 байт при div 81, помеха, CTS, DIV после сброса.
 - Mini G: тайминги сходятся, 56 % LUT, **87 % слайсов** (было 81), 28 RAMB16.
+- Go (`-t 4`): 6 737 LUT (44 %), 77 % слайсов; Mini: 8 511 LUT (56 %), **90 % слайсов**; оба сходятся на 75 MHz, на платах не запускались.
 - Ядро: `SERIAL_LITEUART_MAX_PORTS=2`, `serial1` в DTS (`clock-frequency` 75 МГц), патч liteuart в
   `0001-karabas-drivers.patch` (mkpatch.sh): `set_termios` пишет DIV = clock / baud для узлов с clock-frequency.
 - `src/br/external` (BR2_EXTERNAL KARABAS): `kgnet` (C, ~600 строк) и `hev-socks5-tunnel` 2.20.0 (MIT,
@@ -330,4 +331,5 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   Найдено запуском curl платы на ПК (`qemu-riscv32 -L target`): с `--cacert` 200, без — та же ошибка.
   Исправлено в `src/br/external/external.mk` (`--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt`). На плате
   example.com / github.com / google.com — 200 за 17-26 с (рукопожатие TLS на 75 МГц).
+- Плата: `links -dump http://` и `wget` busybox (HTTP) работают; `ssh -T git@github.com` доходит до входа («No auth methods»). links собран без TLS (в buildroot TLS для links — только OpenSSL).
 - Отладка без консоли: `curl --data-binary @файл http://<ПК>:18090/` на приёмник ПК — через ту же сеть ESP.

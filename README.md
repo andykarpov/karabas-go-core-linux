@@ -47,7 +47,7 @@ The network needs `root.img` (the RAM root has none). The Wi-Fi module of the bo
 - The module resolves the names itself: the Linux DNS points to an address of the tunnel (198.18.0.2), `nslookup` and `ping` tell nothing.
 - Outgoing TCP connections only, 5 at most at a time; no incoming connections, no UDP (but DNS).
 - Speed: about 45 KB/s down. An HTTPS handshake takes 15–25 s (the crypto at 75 MHz).
-- Programs: `curl` (HTTP / HTTPS), `links`, `ssh` / `scp` (the dropbear client; no server), busybox `wget` (HTTP only).
+- Programs: `curl` (HTTP / HTTPS), `links` (HTTP only: built without TLS), `ssh` / `scp` (the dropbear client; no server), busybox `wget` (HTTP only).
 - `/etc/default/kgnet`: `KGNET_ARGS="-b 115200"` for another speed of the module port, `-v` for a verbose log. Logs: `/var/log/kgnet.log`, `/var/log/hev.log`. Restart: `/etc/init.d/S45kgnet restart`.
 - Stopping the network resets the module, so the Wi-Fi menu and the other cores work with it as usual after Linux.
 
