@@ -2,7 +2,7 @@
 
 [Русская версия](README.ru.md)
 
-Real Linux (with an MMU) on the Karabas Go board family (Xilinx Spartan-6 XC6SLX25): a VexRiscv-SMP soft CPU (RV32IMA, Sv32 MMU, 75 MHz, 4 KB caches) runs OpenSBI, Linux 6.12 and a buildroot userland (busybox, musl) and programs on the disk image (mc, vim, nano, less, htop, tmux, links, curl, wget, ssh) with a text console on the screen and on the USB serial port of the board, a USB keyboard, a root file system on an image file on the SD card, the clock of the board and a network over the Wi-Fi module of the board (ESP8266). No graphics.
+Real Linux (with an MMU) on the Karabas Go board family (Xilinx Spartan-6 XC6SLX25): a VexRiscv-SMP soft CPU (RV32IMA, Sv32 MMU, 75 MHz, 4 KB caches) runs OpenSBI, Linux 6.12 and a buildroot userland (busybox, musl) and programs on the disk image (mc, vim, nano, less, htop, tmux, links, curl, wget, ssh) with a text console on the screen and on the USB serial port of the board, a USB keyboard, a root file system on an image file on the SD card, the clock of the board and a network over the Wi-Fi module of the board (ESP8266). The screen is a colour framebuffer (8 bits a pixel, 256 colours); there is no X / graphics desktop.
 
 | Board | Video | Sound |
 |---|---|---|
@@ -18,7 +18,7 @@ Contents: [Getting started](#getting-started) · [The disk](#the-disk) · [Conso
 
 1. From the GitHub release take `linux.kg`, `linux.img` and `root.img`.
 2. Copy `linux.kg` to the root of the SD card, `linux.img` and `root.img` to the directory `/linux`.
-3. Choose Linux in the core menu. The firmware loads `/linux/linux.img` (the kernel with a built-in RAM root, 6.5 MB: about 10 s), then the kernel log runs on the screen and `buildroot login:` comes up after about 20 s.
+3. Choose Linux in the core menu. The firmware loads `/linux/linux.img` (the kernel with a built-in RAM root, 6.5 MB: about 10 s), then the kernel log runs on the screen and `karabas login:` comes up after about 20 s.
 4. Log in as `root` (no password; the machine is `karabas`). The shell is bash with a colour prompt (the exit code of the last command in red) and a colour `ls`, `less` and `vim` by default: `/etc/profile.d/karabas.sh`. The RAM root (no `root.img`) has the busybox ash.
 
 ## The disk
@@ -31,7 +31,7 @@ Contents: [Getting started](#getting-started) · [The disk](#the-disk) · [Conso
 
 ## Consoles and keys
 
-- The screen: 640 × 480, 80 × 30 characters, white on black (the Linux framebuffer console, tty1), with the USB keyboard of the board.
+- The screen: 640 × 480, 80 × 30 characters in 16 colours (the Linux framebuffer console, tty1: `ls`, the bash prompt, mc and vim in colour), with the USB keyboard of the board. The frame (8 bits a pixel through a palette of 256 colours, `/dev/fb0`) is in the SRAM of the board; the console scrolls by moving the start line of the frame. A new `linux.kg` needs the `linux.img` of the same release (the device tree is in the `.kg`).
 - The USB serial port of the board (on a Linux host the `-if02` port, any speed): the serial console (ttyLXU0) with its own login, `TERM=xterm-256color`: mc, htop and vim draw in 256 colours (the terminal on the PC must be xterm-compatible; else `export TERM=vt100`). The port of the board reconnects every few seconds under load: a terminal that reopens it is handier (`src/tools/serial_log.py` does that for logs).
 - **Menu+F12** (the OSD item Reset): restarts OpenSBI and Linux; the kernel stays in memory, it is not loaded again.
 
@@ -53,7 +53,7 @@ The network needs `root.img` (the RAM root has none). The Wi-Fi module of the bo
 
 ## What is not there
 
-- Graphics: the screen is a 1-bit text console.
+- Graphics: the text console has the 16 colours of the Linux VT (programs may draw on `/dev/fb0` in 256); a 256-colour terminal on the screen is a later step.
 - Incoming connections and UDP (but DNS): the network goes through the AT commands of the module, see [The network](#the-network).
 - Sound for Linux: the board passes its line in (Mini / Mini G: also the SAM2695 synth) to the outputs, Linux has no sound device.
 - MIDI, tape: not used.
@@ -61,7 +61,7 @@ The network needs `root.img` (the RAM root has none). The Wi-Fi module of the bo
 ## How the core works
 
 - `src/rtl/lx_soc.v`: the VexRiscv-SMP cluster of LiteX (CPU, CLINT, PLIC; generated once, `src/rtl/vexriscv_smp`), the bus, the SDRAM (`lx_sdram.v`, 32 MB), the loader of the firmware (OpenSBI and the DTB from the `.kg`, the kernel from the OSD item Kernel).
-- `lx_uart.v` (the LiteX UART registers, bytes to the USB serial), `lx_fb.v` / `lx_video.v` (the frame, simple-framebuffer mono1), `lx_ps2.v` (the Altera PS/2 registers, the keyboard bytes of the firmware), `lx_blk.v` (the disk), `lx_rtc.v` (the clock); a second `lx_uart` with `lx_serial.v` (8N1, the speed in a register) is the port of the Wi-Fi module (ttyLXU1), its CTS comes from the fill of the receive FIFO.
+- `lx_uart.v` (the LiteX UART registers, bytes to the USB serial), `lx_sram.v` / `lx_video.v` (the frame in the board SRAM, 8 bpp, palette, start line: the `kgfb` driver), `lx_ps2.v` (the Altera PS/2 registers, the keyboard bytes of the firmware), `lx_blk.v` (the disk), `lx_rtc.v` (the clock); a second `lx_uart` with `lx_serial.v` (8N1, the speed in a register) is the port of the Wi-Fi module (ttyLXU1), its CTS comes from the fill of the receive FIFO.
 - `src/dts/karabas.dts`: the device tree. `src/br`: the buildroot setup (`configure.sh`), the kernel config (`mkconfig.sh` → `linux.config`), the drivers `kgblk` and `rtc-karabas` (`drivers/`, `mkpatch.sh` → `linux-patches/`), `/init` of the RAM root (`board/post-build.sh`), the RAM root cut down to busybox (`board/post-fakeroot.sh`), our packages (`external/`: `kgnet`, SOCKS5 over the AT commands of the ESP8266, and `hev-socks5-tunnel`).
 - `docs/PLAN.md` (Russian): the phases, the measurements, the decisions.
 
@@ -76,7 +76,7 @@ make rom image disk BR_OUT=<output>              # roms/ (OpenSBI, DTB), ../buil
 make go mini minig                               # the bitstreams and linux.kg
 ```
 
-Tests: `src/sim/run_sbi.sh` (Verilator: OpenSBI on the SoC RTL, 4 s), `src/tools/qemu_boot.sh` (the kernel and the RAM root in qemu-system-riscv32 with the ISA of the CPU), `src/tools/qemu_apps.py` (the programs of the disk image in qemu: versions, tmux, the mc and vim screens), `src/tools/kgnet_test.sh` (kgnet on the PC against the module emulator `fake_esp.py`: downloads, 5 links, upload), `src/sim/tb_esp_uart.v` (iverilog: the module UART).
+Tests: `src/sim/run_sbi.sh` (Verilator: OpenSBI on the SoC RTL, 4 s), `src/tools/qemu_boot.sh` (the kernel and the RAM root in qemu-system-riscv32 with the ISA of the CPU), `src/tools/qemu_apps.py` (the programs of the disk image in qemu: versions, tmux, the mc and vim screens), `src/tools/kgnet_test.sh` (kgnet on the PC against the module emulator `fake_esp.py`: downloads, 5 links, upload), `src/sim/tb_esp_uart.v` (iverilog: the module UART), `src/sim/tb_video.v` (iverilog: the SRAM controller and the video with a model of the SRAM).
 
 ## Licence and sources
 
