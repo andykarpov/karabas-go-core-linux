@@ -325,7 +325,9 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   `+IPD` перед ответом чтения, как модуль: старый kgnet на нём падает, новый проходит.
 - Результат: http://example.com 200 через tun0; **1 МБ с ПК за 22.6 с (46 КБ/с), sha256 совпал** — 921600 без
   потерь. Свободно ~22 МБ.
-- HTTPS через curl: «The certificate is not correctly signed by the trusted CA» на всех сайтах. При этом на плате
-  mbedTLS selftest 295/295, `cert_app` (mode=ssl через tun0) и своя проверка цепочки с профилем curl
-  (`profile_next`) — без флагов. Значит, дело в curl 8.20 + mbedTLS 3.6.6, не в сети; разбирается.
+- HTTPS через curl: «The certificate is not correctly signed by the trusted CA» на всех сайтах. Причина: buildroot
+  задаёт libcurl путь к CA только для openssl / wolfssl, с mbedTLS curl собран без него (`CURL_CA_BUNDLE ''`).
+  Найдено запуском curl платы на ПК (`qemu-riscv32 -L target`): с `--cacert` 200, без — та же ошибка.
+  Исправлено в `src/br/external/external.mk` (`--with-ca-bundle=/etc/ssl/certs/ca-certificates.crt`). На плате
+  example.com / github.com / google.com — 200 за 17-26 с (рукопожатие TLS на 75 МГц).
 - Отладка без консоли: `curl --data-binary @файл http://<ПК>:18090/` на приёмник ПК — через ту же сеть ESP.
