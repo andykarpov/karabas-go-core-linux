@@ -4,7 +4,7 @@
  * no soc_controller / leds / mmc; clk_sys 75 MHz; initramfs built into the Image (no initrd).
  * Ф4: the clock of lx_rtc (rtc-karabas driver, the DS1307 registers of the board firmware).
  * Ф3: the disk of lx_blk (kgblk driver, src/br/linux-patches).
- * Ф2: the frame of lx_fb (simple-framebuffer mono1, fbcon on tty1) and the keyboard of lx_ps2 (altera_ps2 + atkbd).
+ * Ф2: the keyboard of lx_ps2 (altera_ps2 + atkbd); Ф8: the screen of lx_video + lx_sram (kgfb: 8 bpp, palette, ywrap; fbcon on tty1).
  * The kernel messages go to both consoles; /dev/console (the last console=) is the serial one: its getty is
  * buildroot's, the one of tty1 comes from src/br/board/post-build.sh.
  */
@@ -99,12 +99,8 @@
             };
 
             framebuffer0: framebuffer@50000000 {
-                compatible = "simple-framebuffer";
-                reg = <0x50000000 0x9600>;
-                width = <640>;
-                height = <480>;
-                stride = <80>;
-                format = "mono1";
+                compatible = "karabas,fb";
+                reg = <0x50000000 0x400000>, <0xf0006000 0x1000>;
             };
 
             ps2_0: keyboard@f0002000 {

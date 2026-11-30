@@ -1,10 +1,10 @@
 From: Claude <noreply@anthropic.com>
-Subject: [PATCH] karabas: kgblk (the disk), rtc-karabas (the clock), the liteuart speed of the Karabas Linux core
+Subject: [PATCH] karabas: kgblk (the disk), rtc-karabas (the clock), kgfb (the screen), the liteuart speed of the Karabas Linux core
 
 ---
 diff -Nur a/drivers/block/Kconfig b/drivers/block/Kconfig
---- a/drivers/block/Kconfig	2026-11-30 16:19:17.665800661 +0100
-+++ b/drivers/block/Kconfig	2026-11-30 16:19:17.705264319 +0100
+--- a/drivers/block/Kconfig	2026-11-30 23:56:40.455214121 +0100
++++ b/drivers/block/Kconfig	2026-11-30 23:56:40.521803734 +0100
 @@ -82,6 +82,14 @@
  	  To compile this driver as a module, choose M here: the
  	  module will be called z2ram.
@@ -22,7 +22,7 @@ diff -Nur a/drivers/block/Kconfig b/drivers/block/Kconfig
  	depends on MACH_NINTENDO64
 diff -Nur a/drivers/block/kgblk.c b/drivers/block/kgblk.c
 --- a/drivers/block/kgblk.c	1970-01-01 01:00:00.000000000 +0100
-+++ b/drivers/block/kgblk.c	2026-11-30 16:19:17.691078776 +0100
++++ b/drivers/block/kgblk.c	2026-11-30 23:56:40.501498363 +0100
 @@ -0,0 +1,234 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
@@ -259,8 +259,8 @@ diff -Nur a/drivers/block/kgblk.c b/drivers/block/kgblk.c
 +MODULE_DESCRIPTION("Karabas Linux core disk (an image file on the SD card)");
 +MODULE_LICENSE("GPL");
 diff -Nur a/drivers/block/Makefile b/drivers/block/Makefile
---- a/drivers/block/Makefile	2026-11-30 16:19:17.671080949 +0100
-+++ b/drivers/block/Makefile	2026-11-30 16:19:17.705402971 +0100
+--- a/drivers/block/Makefile	2026-11-30 23:56:40.462127360 +0100
++++ b/drivers/block/Makefile	2026-11-30 23:56:40.522000180 +0100
 @@ -21,6 +21,7 @@
  obj-$(CONFIG_ATARI_FLOPPY)	+= ataflop.o
  obj-$(CONFIG_AMIGA_Z2RAM)	+= z2ram.o
@@ -270,8 +270,8 @@ diff -Nur a/drivers/block/Makefile b/drivers/block/Makefile
  obj-$(CONFIG_BLK_DEV_RAM)	+= brd.o
  obj-$(CONFIG_BLK_DEV_LOOP)	+= loop.o
 diff -Nur a/drivers/rtc/Kconfig b/drivers/rtc/Kconfig
---- a/drivers/rtc/Kconfig	2026-11-30 16:19:17.676947259 +0100
-+++ b/drivers/rtc/Kconfig	2026-11-30 16:19:17.705644918 +0100
+--- a/drivers/rtc/Kconfig	2026-11-30 23:56:40.469369343 +0100
++++ b/drivers/rtc/Kconfig	2026-11-30 23:56:40.522321880 +0100
 @@ -2019,6 +2019,14 @@
  	  If this driver is compiled as a module, it will be named
  	  rtc-hid-sensor-time.
@@ -288,8 +288,8 @@ diff -Nur a/drivers/rtc/Kconfig b/drivers/rtc/Kconfig
  	tristate "Goldfish Real Time Clock"
  	depends on HAS_IOMEM
 diff -Nur a/drivers/rtc/Makefile b/drivers/rtc/Makefile
---- a/drivers/rtc/Makefile	2026-11-30 16:19:17.683114191 +0100
-+++ b/drivers/rtc/Makefile	2026-11-30 16:19:17.706138586 +0100
+--- a/drivers/rtc/Makefile	2026-11-30 23:56:40.476889466 +0100
++++ b/drivers/rtc/Makefile	2026-11-30 23:56:40.531058640 +0100
 @@ -70,6 +70,7 @@
  obj-$(CONFIG_RTC_DRV_FTRTC010)	+= rtc-ftrtc010.o
  obj-$(CONFIG_RTC_DRV_GENERIC)	+= rtc-generic.o
@@ -300,7 +300,7 @@ diff -Nur a/drivers/rtc/Makefile b/drivers/rtc/Makefile
  obj-$(CONFIG_RTC_DRV_IMXDI)	+= rtc-imxdi.o
 diff -Nur a/drivers/rtc/rtc-karabas.c b/drivers/rtc/rtc-karabas.c
 --- a/drivers/rtc/rtc-karabas.c	1970-01-01 01:00:00.000000000 +0100
-+++ b/drivers/rtc/rtc-karabas.c	2026-11-30 16:19:17.692228180 +0100
++++ b/drivers/rtc/rtc-karabas.c	2026-11-30 23:56:40.503011019 +0100
 @@ -0,0 +1,113 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
@@ -416,8 +416,8 @@ diff -Nur a/drivers/rtc/rtc-karabas.c b/drivers/rtc/rtc-karabas.c
 +MODULE_DESCRIPTION("Karabas Linux core clock (the DS1307 registers of the board firmware)");
 +MODULE_LICENSE("GPL");
 diff -Nur a/drivers/tty/serial/liteuart.c b/drivers/tty/serial/liteuart.c
---- a/drivers/tty/serial/liteuart.c	2026-11-30 16:19:17.688701986 +0100
-+++ b/drivers/tty/serial/liteuart.c	2026-11-30 16:19:17.706033024 +0100
+--- a/drivers/tty/serial/liteuart.c	2026-11-30 23:56:40.484214741 +0100
++++ b/drivers/tty/serial/liteuart.c	2026-11-30 23:56:40.530488024 +0100
 @@ -37,6 +37,7 @@
  #define OFF_EV_STATUS	0x0c
  #define OFF_EV_PENDING	0x10
@@ -450,3 +450,235 @@ diff -Nur a/drivers/tty/serial/liteuart.c b/drivers/tty/serial/liteuart.c
  	/* values not from device tree */
  	port->dev = &pdev->dev;
  	port->iotype = UPIO_MEM;
+diff -Nur a/drivers/video/fbdev/Kconfig b/drivers/video/fbdev/Kconfig
+--- a/drivers/video/fbdev/Kconfig	2026-11-30 23:56:40.490714457 +0100
++++ b/drivers/video/fbdev/Kconfig	2026-11-30 23:56:40.530776161 +0100
+@@ -1634,6 +1634,16 @@
+ 	  framebuffer. ML300 carries a 640*480 LCD display on the board,
+ 	  ML403 uses a standard DB15 VGA connector.
+ 
++config FB_KARABAS
++	tristate "Karabas Linux core screen"
++	depends on FB && OF && HAS_IOMEM
++	select FB_IOMEM_HELPERS
++	help
++	  The screen of the Karabas Go / Mini / Mini G Linux core
++	  (karabas-go-core-linux): 640x480, 8 bits a pixel through a palette
++	  of 256 colours, the frame in the SRAM of the board, scrolled by
++	  its start line (ywrap).
++
+ config FB_GOLDFISH
+ 	tristate "Goldfish Framebuffer"
+ 	depends on FB
+diff -Nur a/drivers/video/fbdev/kgfb.c b/drivers/video/fbdev/kgfb.c
+--- a/drivers/video/fbdev/kgfb.c	1970-01-01 01:00:00.000000000 +0100
++++ b/drivers/video/fbdev/kgfb.c	2026-11-30 23:56:40.505526957 +0100
+@@ -0,0 +1,197 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * kgfb: the screen of the Karabas Linux core (karabas-go-core-linux, Ф8: src/rtl/lx_video.v + lx_sram.v).
++ *
++ * The frame is in the SRAM of the board: 1024 lines of 640 bytes, one byte a pixel (an index of a palette of 256
++ * colours: PSEUDOCOLOR), shown 640x480 at 60 Hz. The screen starts at frame line YOFF and wraps past line 1023,
++ * so fbcon scrolls by moving YOFF (ywrap) and draws one new text line instead of moving the whole screen.
++ *
++ * reg 0: the frame (memory, 0x50000000); reg 1: the registers (0xf0006000):
++ *   0x000 CTRL  bit 0: show the frame (black after a reset of the CPU)
++ *   0x004 YOFF  the frame line of screen row 0 (0..1023)
++ *   0x400 + 4n  colour n, 0x00RRGGBB (write only)
++ */
++#include <linux/fb.h>
++#include <linux/io.h>
++#include <linux/module.h>
++#include <linux/of.h>
++#include <linux/platform_device.h>
++
++#define KGFB_W		640
++#define KGFB_H		480
++#define KGFB_VH		1024		/* frame lines (the YOFF wrap) */
++#define KGFB_CTRL	0x000
++#define KGFB_YOFF	0x004
++#define KGFB_PAL	0x400
++
++struct kgfb {
++	void __iomem *regs;
++	u32 pseudo_palette[16];
++};
++
++static int kgfb_check_var(struct fb_var_screeninfo *var, struct fb_info *info)
++{
++	/* one mode only */
++	if (var->xres > KGFB_W || var->yres > KGFB_H || var->bits_per_pixel > 8)
++		return -EINVAL;
++	var->xres = var->xres_virtual = KGFB_W;
++	var->yres = KGFB_H;
++	var->yres_virtual = KGFB_VH;
++	var->bits_per_pixel = 8;
++	var->red = var->green = var->blue = info->var.red;
++	var->transp = info->var.transp;
++	var->grayscale = 0;
++	var->nonstd = 0;
++	var->xoffset = 0;
++	if (var->yoffset >= KGFB_VH)
++		var->yoffset = 0;
++	return 0;
++}
++
++static int kgfb_setcolreg(unsigned int regno, unsigned int red, unsigned int green, unsigned int blue,
++			  unsigned int transp, struct fb_info *info)
++{
++	struct kgfb *kg = info->par;
++
++	if (regno >= 256)
++		return -EINVAL;
++	writel(((red >> 8) << 16) | ((green >> 8) << 8) | (blue >> 8), kg->regs + KGFB_PAL + 4 * regno);
++	return 0;
++}
++
++static int kgfb_pan_display(struct fb_var_screeninfo *var, struct fb_info *info)
++{
++	struct kgfb *kg = info->par;
++
++	/* the hardware always wraps: ywrap and ypan are the same here */
++	if (var->xoffset || var->yoffset >= KGFB_VH)
++		return -EINVAL;
++	writel(var->yoffset, kg->regs + KGFB_YOFF);
++	return 0;
++}
++
++static int kgfb_blank(int blank, struct fb_info *info)
++{
++	struct kgfb *kg = info->par;
++
++	writel(blank == FB_BLANK_UNBLANK ? 1 : 0, kg->regs + KGFB_CTRL);
++	return 0;
++}
++
++static const struct fb_ops kgfb_ops = {
++	.owner		= THIS_MODULE,
++	FB_DEFAULT_IOMEM_OPS,
++	.fb_check_var	= kgfb_check_var,
++	.fb_setcolreg	= kgfb_setcolreg,
++	.fb_pan_display	= kgfb_pan_display,
++	.fb_blank	= kgfb_blank,
++};
++
++static int kgfb_probe(struct platform_device *pdev)
++{
++	struct fb_info *info;
++	struct kgfb *kg;
++	struct resource *mem;
++	int ret;
++
++	info = framebuffer_alloc(sizeof(*kg), &pdev->dev);
++	if (!info)
++		return -ENOMEM;
++	kg = info->par;
++	platform_set_drvdata(pdev, info);
++
++	mem = platform_get_resource(pdev, IORESOURCE_MEM, 0);
++	if (!mem || resource_size(mem) < KGFB_W * KGFB_VH) {
++		ret = -EINVAL;
++		goto err;
++	}
++	info->screen_base = devm_ioremap(&pdev->dev, mem->start, KGFB_W * KGFB_VH);
++	kg->regs = devm_platform_ioremap_resource(pdev, 1);
++	if (!info->screen_base || IS_ERR(kg->regs)) {
++		ret = -ENOMEM;
++		goto err;
++	}
++
++	strscpy(info->fix.id, "kgfb", sizeof(info->fix.id));
++	info->fix.type = FB_TYPE_PACKED_PIXELS;
++	info->fix.visual = FB_VISUAL_PSEUDOCOLOR;
++	info->fix.smem_start = mem->start;
++	info->fix.smem_len = KGFB_W * KGFB_VH;
++	info->fix.line_length = KGFB_W;
++	info->fix.ypanstep = 1;
++	info->fix.ywrapstep = 1;
++	info->fix.accel = FB_ACCEL_NONE;
++
++	info->var.xres = info->var.xres_virtual = KGFB_W;
++	info->var.yres = KGFB_H;
++	info->var.yres_virtual = KGFB_VH;
++	info->var.bits_per_pixel = 8;
++	info->var.red.length = info->var.green.length = info->var.blue.length = 8;
++	info->var.activate = FB_ACTIVATE_NOW;
++	info->var.height = info->var.width = -1;
++	info->var.vmode = FB_VMODE_NONINTERLACED;
++	/* 25.175 MHz nominal (25 MHz here): 800 x 525 */
++	info->var.pixclock = 40000;
++	info->var.left_margin = 48;
++	info->var.right_margin = 16;
++	info->var.hsync_len = 96;
++	info->var.upper_margin = 33;
++	info->var.lower_margin = 10;
++	info->var.vsync_len = 2;
++
++	info->fbops = &kgfb_ops;
++	info->pseudo_palette = kg->pseudo_palette;
++	/* the SRAM reads as fast as it writes: fbcon scrolls by YOFF and moves the rest (no redraw) */
++	info->flags = FBINFO_HWACCEL_YWRAP | FBINFO_HWACCEL_YPAN | FBINFO_READS_FAST;
++
++	ret = fb_alloc_cmap(&info->cmap, 256, 0);
++	if (ret)
++		goto err;
++
++	/* a clean frame from line 0, then show it */
++	memset_io(info->screen_base, 0, KGFB_W * KGFB_VH);
++	writel(0, kg->regs + KGFB_YOFF);
++	writel(1, kg->regs + KGFB_CTRL);
++
++	ret = register_framebuffer(info);
++	if (ret)
++		goto err_cmap;
++	fb_info(info, "%dx%d, 8 bpp, %d lines (ywrap), frame at %pa\n", KGFB_W, KGFB_H, KGFB_VH, &mem->start);
++	return 0;
++
++err_cmap:
++	fb_dealloc_cmap(&info->cmap);
++err:
++	framebuffer_release(info);
++	return ret;
++}
++
++static void kgfb_remove(struct platform_device *pdev)
++{
++	struct fb_info *info = platform_get_drvdata(pdev);
++	struct kgfb *kg = info->par;
++
++	unregister_framebuffer(info);
++	writel(0, kg->regs + KGFB_CTRL);
++	fb_dealloc_cmap(&info->cmap);
++	framebuffer_release(info);
++}
++
++static const struct of_device_id kgfb_of_match[] = {
++	{ .compatible = "karabas,fb" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, kgfb_of_match);
++
++static struct platform_driver kgfb_driver = {
++	.driver = {
++		.name = "kgfb",
++		.of_match_table = kgfb_of_match,
++	},
++	.probe = kgfb_probe,
++	.remove = kgfb_remove,
++};
++module_platform_driver(kgfb_driver);
++
++MODULE_DESCRIPTION("Karabas Linux core screen (640x480, 8 bpp, palette, ywrap)");
++MODULE_LICENSE("GPL");
+diff -Nur a/drivers/video/fbdev/Makefile b/drivers/video/fbdev/Makefile
+--- a/drivers/video/fbdev/Makefile	2026-11-30 23:56:40.498601906 +0100
++++ b/drivers/video/fbdev/Makefile	2026-11-30 23:56:40.530955014 +0100
+@@ -75,6 +75,7 @@
+ obj-$(CONFIG_FB_PVR2)             += pvr2fb.o
+ obj-$(CONFIG_FB_VOODOO1)          += sstfb.o
+ obj-$(CONFIG_FB_GOLDFISH)         += goldfishfb.o
++obj-$(CONFIG_FB_KARABAS)          += kgfb.o
+ obj-$(CONFIG_FB_68328)            += 68328fb.o
+ obj-$(CONFIG_FB_GBE)              += gbefb.o
+ obj-$(CONFIG_FB_CIRRUS)		  += cirrusfb.o
