@@ -1,6 +1,8 @@
 #!/bin/sh
 # buildroot post-build (karabas):
 # - a login on the screen console (tty1) besides the serial one (console); no dropbear server (Ф7);
+# - the shell (root.img): bash for root, /etc/profile.d/karabas.sh (colours, prompt, less / vim) for bash and ash;
+#   the initramfs keeps /bin/sh (board/post-fakeroot.sh: no bash there);
 # - /init of the initramfs (built into the Image): the root on the disk of the core (/dev/kgblk0 = the OSD item Disk,
 #   /linux/root.img, ext4) when it is there, else the initramfs itself (the same buildroot rootfs, in RAM).
 #   Kernel parameter kgroot=0: stay in the initramfs.
@@ -9,6 +11,35 @@ T="$1"
 grep -q '^tty1::' "$T/etc/inittab" || echo 'tty1::respawn:/sbin/getty -L tty1 0 linux' >> "$T/etc/inittab"
 # dropbear is here for its client (ssh, scp): no ssh server (the network of the ESP8266 takes no incoming links)
 rm -f "$T/etc/init.d/S50dropbear"
+if [ -x "$T/bin/bash" ]; then
+	sed -i 's#^\(root:[^:]*:0:0:[^:]*:[^:]*:\).*#\1/bin/bash#' "$T/etc/passwd"
+	grep -qx /bin/bash "$T/etc/shells" || echo /bin/bash >> "$T/etc/shells"
+fi
+mkdir -p "$T/etc/profile.d" "$T/root"
+cat > "$T/etc/profile.d/karabas.sh" <<'EOI'
+# karabas (src/br/board/post-build.sh): colours, the prompt, pager and editor; for bash and the busybox ash
+[ -x /usr/bin/less ] && export PAGER=less LESS=-R
+[ -x /usr/bin/vim ] && export EDITOR=vim
+alias ls='ls --color=auto'
+alias ll='ls -l --color=auto'
+alias la='ls -lA --color=auto'
+if [ -n "$BASH_VERSION" ]; then
+	HISTSIZE=1000
+	HISTCONTROL=ignoredups
+	shopt -s checkwinsize histappend
+	# green user@host, blue path, the exit code of the last command in red when it is not 0
+	__kg_prompt() {
+		local r=$? s=
+		[ $r -ne 0 ] && s="\[\e[1;31m\]$r\[\e[0m\] "
+		PS1="$s\[\e[1;32m\]\u@\h\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\]\\$ "
+	}
+	PROMPT_COMMAND=__kg_prompt
+fi
+EOI
+cat > "$T/root/.bashrc" <<'EOI'
+# interactive bash that is not a login shell (bash typed in a shell): the same settings as a login
+[ -r /etc/profile.d/karabas.sh ] && . /etc/profile.d/karabas.sh
+EOI
 mkdir -p "$T/newroot"
 cat > "$T/init" <<'EOI'
 #!/bin/sh

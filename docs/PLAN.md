@@ -351,3 +351,6 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
 
 - getty консоли USB: `BR2_TARGET_GENERIC_GETTY_TERM="xterm-256color"` (было vt100; terminfo в образе уже есть, ставит
   ncurses). tty1 остаётся `linux`. Mini G: `TERM=xterm-256color`, vim `t_Co=256`.
+- bash 5.2 — оболочка root на `root.img` (post-build.sh; корень в памяти — ash: post-fakeroot возвращает /bin/sh),
+  `/etc/profile.d/karabas.sh` для bash и ash: подсказка (зелёный user@host, синий путь, код ошибки красным),
+  алиасы ls / ll / la с цветом, PAGER less, EDITOR vim, история. Имя машины `karabas`. Mini G: всё так.
