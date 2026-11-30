@@ -98,6 +98,8 @@ BR2_TARGET_ROOTFS_INITRAMFS=y
 
 # Ф6: programs. They go into root.img only: board/post-fakeroot.sh leaves busybox alone in the initramfs (cpio)
 BR2_TARGET_ROOTFS_EXT2_SIZE="256M"
+# vim and less replace busybox applets: buildroot hides them without this
+BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
 BR2_PACKAGE_NCURSES=y
 BR2_PACKAGE_NCURSES_WCHAR=y
 BR2_PACKAGE_MC=y

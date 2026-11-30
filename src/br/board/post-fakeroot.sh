@@ -14,3 +14,10 @@ find . -type f \
 find . -type l | while read -r l; do [ -e "$l" ] || rm -f "$l"; done
 find ./usr ./lib -depth -type d -empty -delete 2>/dev/null || true
 mkdir -p usr/bin usr/sbin usr/lib
+# the applets that a package replaced in the full tree (vi -> vim, less, ...) go back to busybox
+L=$(ls "$BUILD_DIR"/busybox-*/busybox.links)
+while read -r a; do
+	[ -e ".$a" ] || [ -L ".$a" ] && continue
+	d=$(dirname "$a"); up=$(echo "${d#/}" | sed 's#[^/]*#..#g')
+	ln -s "$up/bin/busybox" ".$a"
+done < "$L"
