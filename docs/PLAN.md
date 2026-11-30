@@ -299,3 +299,17 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   `CLOSED`** (3000 из 3000, байты верны). Чтение пустого — `ERROR`.
 - 5 соединений одновременно — ок (`CIPSTATUS`). `CIPMUX=0` при открытых соединениях — `link is builded` / ERROR.
 - `AT+RST` возвращает `UART_DEF` и `CIPMUX:0`.
+
+Шаги 2–3, 5 (2026-11-30, ветка f7-net):
+- RTL: `lx_serial.v` (8N1, делитель из `lx_uart` DIV 0x20, приём — выборка в середине бита, кривой стоп-бит —
+  байт выброшен) + `lx_uart #(.AW(11))` на 0xf0005000, PLIC 4; FIFO 2 КБ в RAMB16 (XST: 2048x8 dual-port),
+  CTS = приём ≥ 3/4. Go / Mini: `ESP_RESET_N` низкий 2^22 тактов при старте и по Reset. Тест
+  `src/sim/tb_esp_uart.v` (iverilog, 5 с): петля 300 байт при div 81, помеха, CTS, DIV после сброса.
+- Mini G: тайминги сходятся, 56 % LUT, **87 % слайсов** (было 81), 28 RAMB16.
+- Ядро: `SERIAL_LITEUART_MAX_PORTS=2`, `serial1` в DTS (`clock-frequency` 75 МГц), патч liteuart в
+  `0001-karabas-drivers.patch` (mkpatch.sh): `set_termios` пишет DIV = clock / baud для узлов с clock-frequency.
+- `src/br/external` (BR2_EXTERNAL KARABAS): `kgnet` (C, ~600 строк) и `hev-socks5-tunnel` 2.20.0 (MIT,
+  релизный архив с подмодулями; riscv32 есть). hev с mapdns (198.18.0.2) отдаёт SOCKS имена — DNS не нужен.
+  `S45kgnet`: kgnet → ждёт порт SOCKS → hev → `default dev tun0`, `resolv.conf`. dropbear только как клиент.
+- `src/tools/kgnet_test.sh` + `fake_esp.py` (эмулятор AT 1.7 на pty, секунды): 1 МБ по имени, 5 загрузок разом,
+  300 КБ эхо, плохое имя, SIGTERM → AT+RST — всё проходит.
