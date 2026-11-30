@@ -1,0 +1,102 @@
+# Ф4: the kernel of the core from tinyconfig (make tinyconfig + this fragment; src/br/mkconfig.sh makes
+# src/br/linux.config from them). Only what the SoC of lx_soc and a busybox userland need.
+
+# CPU / platform (VexRiscv-SMP linux: rv32ima, Sv32, one hart)
+CONFIG_NONPORTABLE=y
+CONFIG_ARCH_RV32I=y
+# CONFIG_RISCV_ISA_C is not set
+# CONFIG_FPU is not set
+# CONFIG_SMP is not set
+# no EFI: it selects RISCV_ISA_C (the CPU has no compressed instructions)
+# CONFIG_EFI is not set
+CONFIG_MMU=y
+CONFIG_RISCV_SBI=y
+CONFIG_RISCV_TIMER=y
+CONFIG_HZ_100=y
+# no probe of the misaligned access speed at boot (180 ms): VexRiscv traps them, slow
+CONFIG_RISCV_SLOW_UNALIGNED_ACCESS=y
+CONFIG_CC_OPTIMIZE_FOR_SIZE=y
+CONFIG_OF=y
+CONFIG_IRQCHIP=y
+CONFIG_SIFIVE_PLIC=y
+
+# kernel basics for a busybox / musl userland
+CONFIG_PRINTK=y
+CONFIG_PRINTK_TIME=y
+CONFIG_BUG=y
+CONFIG_MULTIUSER=y
+CONFIG_SYSVIPC=y
+CONFIG_POSIX_TIMERS=y
+CONFIG_FUTEX=y
+CONFIG_EPOLL=y
+CONFIG_SIGNALFD=y
+CONFIG_TIMERFD=y
+CONFIG_EVENTFD=y
+CONFIG_SHMEM=y
+# CONFIG_AIO is not set
+CONFIG_FILE_LOCKING=y
+CONFIG_INOTIFY_USER=y
+CONFIG_BINFMT_ELF=y
+CONFIG_BINFMT_SCRIPT=y
+CONFIG_PROC_FS=y
+CONFIG_PROC_SYSCTL=y
+CONFIG_SYSFS=y
+CONFIG_TMPFS=y
+CONFIG_DEVTMPFS=y
+CONFIG_UNIX98_PTYS=y
+# no BSD ptys: pty_init made 256 legacy pairs in 3.9 s of the boot on the board (2026-11-30, initcall_debug)
+# CONFIG_LEGACY_PTYS is not set
+
+# initramfs (buildroot sets the source), NOT compressed: gzip saved 1 MB of linux.img (1.6 s of the load) but its
+# unpacking took ~5 s of the boot on the board (2026-11-30); without RD_* the compression choice is None
+CONFIG_BLK_DEV_INITRD=y
+# CONFIG_RD_GZIP is not set
+# CONFIG_RD_BZIP2 is not set
+# CONFIG_RD_LZMA is not set
+# CONFIG_RD_XZ is not set
+# CONFIG_RD_LZO is not set
+# CONFIG_RD_LZ4 is not set
+# CONFIG_RD_ZSTD is not set
+
+# console: liteuart (lx_uart) + earlycon (LITEUART depends on LITEX, which the small soc controller driver selects); 8250 only for the qemu test (src/tools/qemu_boot.sh)
+CONFIG_TTY=y
+CONFIG_SERIAL_EARLYCON=y
+CONFIG_LITEX_SOC_CONTROLLER=y
+CONFIG_SERIAL_LITEUART=y
+CONFIG_SERIAL_LITEUART_CONSOLE=y
+CONFIG_SERIAL_8250=y
+CONFIG_SERIAL_8250_CONSOLE=y
+CONFIG_SERIAL_OF_PLATFORM=y
+
+# screen (lx_fb: simple-framebuffer mono1) and keyboard (lx_ps2: altera_ps2 + atkbd)
+CONFIG_VT=y
+CONFIG_VT_CONSOLE=y
+CONFIG_FB=y
+CONFIG_FB_SIMPLE=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_FONTS=y
+CONFIG_FONT_8x16=y
+CONFIG_LOGO=y
+CONFIG_LOGO_LINUX_MONO=y
+CONFIG_INPUT=y
+CONFIG_INPUT_KEYBOARD=y
+CONFIG_KEYBOARD_ATKBD=y
+CONFIG_SERIO=y
+CONFIG_SERIO_ALTERA_PS2=y
+
+# disk (lx_blk: kgblk) with ext4
+CONFIG_BLOCK=y
+CONFIG_BLK_DEV_KARABAS=y
+CONFIG_EXT4_FS=y
+CONFIG_MSDOS_PARTITION=y
+
+# clock (lx_rtc: rtc-karabas); the system time from it at boot
+CONFIG_RTC_CLASS=y
+CONFIG_RTC_HCTOSYS=y
+CONFIG_RTC_DRV_KARABAS=y
+
+# network: local sockets only (syslogd, later SLIP over the ESP32)
+CONFIG_NET=y
+CONFIG_UNIX=y
+CONFIG_INET=y
+# CONFIG_IPV6 is not set

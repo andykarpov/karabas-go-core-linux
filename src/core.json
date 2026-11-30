@@ -6,6 +6,7 @@
     "type": "osd",
     "order": 31,
     "eeprom_bank": 255,
+    "rtc_mode": 1,
     "roms": [
         {
             "filename": "roms/karabas.dtb",

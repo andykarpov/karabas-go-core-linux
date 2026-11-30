@@ -1,4 +1,0 @@
-# Ф0.3: same kernel also boots in qemu-system-riscv32 -M virt (16550 UART)
-CONFIG_SERIAL_8250=y
-CONFIG_SERIAL_8250_CONSOLE=y
-CONFIG_SERIAL_OF_PLATFORM=y

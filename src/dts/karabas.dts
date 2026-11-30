@@ -2,6 +2,7 @@
  * Karabas Go / Mini / Mini G: the Linux SoC of src/rtl/lx_soc.v (docs/PLAN.md Ф1).
  * From the DTS LiteX generates for linux-on-litex-vexriscv (litex_json2dts_linux), cut to what lx_soc has:
  * no soc_controller / leds / mmc; clk_sys 75 MHz; initramfs built into the Image (no initrd).
+ * Ф4: the clock of lx_rtc (rtc-karabas driver, the DS1307 registers of the board firmware).
  * Ф3: the disk of lx_blk (kgblk driver, src/br/linux-patches).
  * Ф2: the frame of lx_fb (simple-framebuffer mono1, fbcon on tty1) and the keyboard of lx_ps2 (altera_ps2 + atkbd).
  * The kernel messages go to both consoles; /dev/console (the last console=) is the serial one: its getty is
@@ -70,15 +71,8 @@
             reg = <0x40000000 0x2000000>;
         };
 
-        reserved-memory {
-            #address-cells = <1>;
-            #size-cells    = <1>;
-            ranges;
-
-            opensbi@40f00000 {
-                reg = <0x40f00000 0x80000>;
-            };
-        };
+        /* no reserved-memory for OpenSBI: it adds its own (mmode_resv0/1) to the DTB it passes on; a second
+           node made the kernel print "OF: reserved mem: OVERLAP DETECTED" */
 
         soc {
             #address-cells = <1>;
@@ -117,6 +111,11 @@
                 compatible = "altr,ps2-1.0";
                 reg = <0xf0002000 0x8>;
                 interrupts = <2>;
+            };
+
+            rtc0: rtc@f0004000 {
+                compatible = "karabas,rtc";
+                reg = <0xf0004000 0x100>;
             };
 
             kgblk0: disk@f0003000 {

@@ -189,3 +189,27 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
 - **Плата (2026-11-30): корень на диске.** `EXT4-fs (kgblk0): mounted ... r/w`, `df`: /dev/kgblk0 51.1M на /;
   файл в /root пережил Reset ядра из OSD (журнал ext4 восстановился). Запись ~100 KB/s (dd 512 KB с fsync за 5 с).
   Reset (Menu+F12) перезапускает OpenSBI и ядро из SDRAM без повторной загрузки Image — работает.
+
+## Решение по GPL (пользователь, 2026-11-30)
+
+Исходники GPL — архив `make legal-info` buildroot (исходники ядра, busybox, musl, патчи, лицензии) ассетом релиза
+рядом с linux.img / root.img.
+
+## Ф4 — урезанное ядро и часы (2026-11-30, ветка f4-trim)
+
+- Ядро из `tinyconfig` + `src/br/linux-min.fragment` → `src/br/linux.config` (`src/br/mkconfig.sh` проверяет, что
+  каждая опция фрагмента вышла как задано); buildroot берёт его вместо linux.config linux-on-litex.
+  EFI выключен (он включал RISCV_ISA_C). Код ядра 3.2 MB вместо 6.8, Image (с initramfs) 6.5 MB вместо 10.3.
+- Initramfs без сжатия: gzip экономил 1 MB загрузки (~1.6 с), распаковка стоила ~1.3 с; проще без него.
+- `initcall_debug` на плате: **`pty_init` 3.9 с** (256 пар старых BSD pty) → `# CONFIG_LEGACY_PTYS is not set`;
+  проба невыровненного доступа 0.18 с → `RISCV_SLOW_UNALIGNED_ACCESS`. Вывод лога на экран стоит ~1.8 с (`quiet`
+  даёт /init на 6.25 с против 8.06), лог оставлен.
+- **Итог на плате: /init на 5.1 с (было 8.5 с с fbcon / 9.4 с первой урезанной сборки), свободно 22 MB из 27.6.**
+- Часы: `lx_rtc.v` (регистры DS1307 kg_mcu2, `rtc_mode 1`, ENABLE_RTC + COALESCE) на 0xf0004000 и драйвер
+  `rtc-karabas` (`src/br/drivers`); ядро ставит время при загрузке (`setting system clock to 2026-11-30T01:43:17`),
+  `hwclock -w` пишет обратно. Часы платы — местное время, Linux считает его UTC (date показывает верные часы
+  с пометкой UTC).
+- Драйверы одним патчем: `src/br/mkpatch.sh` (база — архив ядра + патчи linux-on-litex для drivers/block|rtc:
+  0019 LiteSATA меняет drivers/block/Makefile). mono1 в simplefb — патч linux-on-litex 0022 (не апстрим).
+- DTS: убран reserved-memory для OpenSBI (OpenSBI сам добавляет mmode_resv0/1; было «OVERLAP DETECTED»).
+- Mini G: 8 234 LUT (54 %), 3 288 slices (87 %), 26 RAMB16, тайминги на 75 MHz сходятся.
