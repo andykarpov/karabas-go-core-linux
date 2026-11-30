@@ -32,7 +32,7 @@ Contents: [Getting started](#getting-started) · [The disk](#the-disk) · [Conso
 ## Consoles and keys
 
 - The screen: 640 × 480, 80 × 30 characters, white on black (the Linux framebuffer console, tty1), with the USB keyboard of the board.
-- The USB serial port of the board (on a Linux host the `-if02` port, any speed): the serial console (ttyLXU0) with its own login. The port of the board reconnects every few seconds under load: a terminal that reopens it is handier (`src/tools/serial_log.py` does that for logs).
+- The USB serial port of the board (on a Linux host the `-if02` port, any speed): the serial console (ttyLXU0) with its own login, `TERM=xterm-256color`: mc, htop and vim draw in 256 colours (the terminal on the PC must be xterm-compatible; else `export TERM=vt100`). The port of the board reconnects every few seconds under load: a terminal that reopens it is handier (`src/tools/serial_log.py` does that for logs).
 - **Menu+F12** (the OSD item Reset): restarts OpenSBI and Linux; the kernel stays in memory, it is not loaded again.
 
 ## The clock

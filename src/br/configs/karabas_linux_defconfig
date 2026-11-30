@@ -30,6 +30,8 @@ BR2_GCC_VERSION_14_X=y
 # System
 BR2_TARGET_GENERIC_GETTY=y
 BR2_TARGET_GENERIC_GETTY_PORT="console"
+# the USB serial console: the terminal on the PC draws, 256 colours for mc / htop / vim (tty1 stays "linux")
+BR2_TARGET_GENERIC_GETTY_TERM="xterm-256color"
 
 # Filesystem
 BR2_TARGET_ROOTFS_CPIO=y
