@@ -13,3 +13,7 @@ CONFIG_INPUT_KEYBOARD=y
 CONFIG_KEYBOARD_ATKBD=y
 CONFIG_SERIO=y
 CONFIG_SERIO_ALTERA_PS2=y
+
+# Ф3: the disk of the core (src/br/linux-patches: kgblk, lx_blk.v)
+CONFIG_BLK_DEV_KARABAS=y
+CONFIG_EXT4_FS=y

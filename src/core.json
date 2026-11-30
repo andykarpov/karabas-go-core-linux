@@ -40,6 +40,16 @@
             "dir": "/linux",
             "file": "/linux/linux.img",
             "autoload": true
+        },
+        {
+            "type": "F",
+            "name": "Disk",
+            "slot": 1,
+            "exts": [
+                "img"
+            ],
+            "dir": "/linux",
+            "file": "/linux/root.img"
         }
     ]
 }

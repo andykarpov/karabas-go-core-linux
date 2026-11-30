@@ -172,3 +172,20 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   20, если разбить дорожку на 8K + 2K — когда понадобится место), тайминги на 75 MHz сходятся.
 - **Плата (2026-11-30): консоль на HDMI, пингвин, вход root с USB-клавиатуры, `uname -a` — работает.**
   /init на 8.5 с (вывод на экран замедляет загрузку; без fbcon было 5.8 с).
+
+## Ф3 — диск (2026-11-30, ветка f3-disk)
+
+- `lx_blk.v` (из mm_blk core-maximite): Wishbone на 0xf0003000, буфер сектора 512 байт (kg_tdpram), LBA / CMD /
+  STAT / SIZE / MOUNTS / IRQ_EN, прерывание по концу запроса (PLIC 3); образ — слот 1 файлового монтировщика
+  kg_mcu2 (пункт OSD `F` «Disk», `/linux/root.img`; слот 0 у FL «Kernel», один номер на два пункта check_osd не даёт).
+- Драйвер `kgblk` (`src/br/kgblk/kgblk.c`, в ядро — патчем `src/br/linux-patches/0001-block-kgblk-karabas-disk.patch`
+  через BR2_LINUX_KERNEL_PATCH): bio-драйвер, сектор за сектором, ожидание по прерыванию, раз в 2 с проверяет размер
+  образа (другой файл в OSD → новая ёмкость). `/dev/kgblk0`, DT `karabas,blk`.
+- `/init` в initramfs (`src/br/board/post-build.sh`): ext4 на /dev/kgblk0 → `switch_root` на него, иначе корень в
+  RAM (тот же rootfs); `kgroot=0` в bootargs — всегда RAM. Образ диска — `make disk` → `build/root.img`
+  (rootfs.ext4 buildroot, 60 MB).
+- lx_fb: дорожки 8K + 2K вместо 16K → 20 RAMB16 вместо 32. С 32 блоками при 82 % slices PAR застрял в фазе 4
+  (снят); теперь: **7 644 LUT (50 %), 3 078 slices (81 %), 26 RAMB16, тайминги на 75 MHz сходятся.**
+- **Плата (2026-11-30): корень на диске.** `EXT4-fs (kgblk0): mounted ... r/w`, `df`: /dev/kgblk0 51.1M на /;
+  файл в /root пережил Reset ядра из OSD (журнал ext4 восстановился). Запись ~100 KB/s (dd 512 KB с fsync за 5 с).
+  Reset (Menu+F12) перезапускает OpenSBI и ядро из SDRAM без повторной загрузки Image — работает.

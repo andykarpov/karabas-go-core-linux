@@ -1,5 +1,35 @@
 #!/bin/sh
-# buildroot post-build (karabas): a login on the screen console (tty1) besides the serial one (console)
+# buildroot post-build (karabas):
+# - a login on the screen console (tty1) besides the serial one (console);
+# - /init of the initramfs (built into the Image): the root on the disk of the core (/dev/kgblk0 = the OSD item Disk,
+#   /linux/root.img, ext4) when it is there, else the initramfs itself (the same buildroot rootfs, in RAM).
+#   Kernel parameter kgroot=0: stay in the initramfs.
 set -e
 T="$1"
 grep -q '^tty1::' "$T/etc/inittab" || echo 'tty1::respawn:/sbin/getty -L tty1 0 linux' >> "$T/etc/inittab"
+mkdir -p "$T/newroot"
+cat > "$T/init" <<'EOI'
+#!/bin/sh
+# karabas: the root on /dev/kgblk0 when it holds a file system, else this initramfs (src/br/board/post-build.sh)
+/bin/mount -t devtmpfs devtmpfs /dev
+/bin/mount -t proc proc /proc
+exec 0</dev/console 1>/dev/console 2>/dev/console
+if ! grep -q 'kgroot=0' /proc/cmdline; then
+	n=0
+	while [ ! -b /dev/kgblk0 ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
+	if [ -b /dev/kgblk0 ] && [ "$(cat /sys/block/kgblk0/size 2>/dev/null)" != "0" ] &&
+	   /bin/mount -t ext4 -o rw,noatime /dev/kgblk0 /newroot 2>/dev/null; then
+		if [ -x /newroot/sbin/init ]; then
+			echo "kgblk0: the root on the disk image"
+			/bin/umount /proc
+			/bin/mount --move /dev /newroot/dev 2>/dev/null || /bin/umount /dev
+			exec /sbin/switch_root /newroot /sbin/init
+		fi
+		/bin/umount /newroot
+	fi
+	echo "kgblk0: no root image, the root in RAM (initramfs)"
+fi
+/bin/umount /proc
+exec /sbin/init
+EOI
+chmod +x "$T/init"
