@@ -5,6 +5,8 @@
 set -e
 case "$1" in */cpio/target) ;; *) exit 0 ;; esac
 cd "$1"
+# no bash here: root logs in with /bin/sh (busybox ash; the disk root has bash, board/post-build.sh)
+sed -i 's#^\(root:[^:]*:0:0:[^:]*:[^:]*:\).*#\1/bin/sh#' etc/passwd
 # the big package data of /etc (mc skins, vim, ssl) is for the disk root
 rm -rf etc/mc etc/ssl etc/vim etc/nanorc etc/htoprc
 find . -type f \

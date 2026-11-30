@@ -19,7 +19,7 @@ Contents: [Getting started](#getting-started) · [The disk](#the-disk) · [Conso
 1. From the GitHub release take `linux.kg`, `linux.img` and `root.img`.
 2. Copy `linux.kg` to the root of the SD card, `linux.img` and `root.img` to the directory `/linux`.
 3. Choose Linux in the core menu. The firmware loads `/linux/linux.img` (the kernel with a built-in RAM root, 6.5 MB: about 10 s), then the kernel log runs on the screen and `buildroot login:` comes up after about 20 s.
-4. Log in as `root` (no password).
+4. Log in as `root` (no password; the machine is `karabas`). The shell is bash with a colour prompt (the exit code of the last command in red) and a colour `ls`, `less` and `vim` by default: `/etc/profile.d/karabas.sh`. The RAM root (no `root.img`) has the busybox ash.
 
 ## The disk
 
@@ -32,7 +32,7 @@ Contents: [Getting started](#getting-started) · [The disk](#the-disk) · [Conso
 ## Consoles and keys
 
 - The screen: 640 × 480, 80 × 30 characters, white on black (the Linux framebuffer console, tty1), with the USB keyboard of the board.
-- The USB serial port of the board (on a Linux host the `-if02` port, any speed): the serial console (ttyLXU0) with its own login. The port of the board reconnects every few seconds under load: a terminal that reopens it is handier (`src/tools/serial_log.py` does that for logs).
+- The USB serial port of the board (on a Linux host the `-if02` port, any speed): the serial console (ttyLXU0) with its own login, `TERM=xterm-256color`: mc, htop and vim draw in 256 colours (the terminal on the PC must be xterm-compatible; else `export TERM=vt100`). The port of the board reconnects every few seconds under load: a terminal that reopens it is handier (`src/tools/serial_log.py` does that for logs).
 - **Menu+F12** (the OSD item Reset): restarts OpenSBI and Linux; the kernel stays in memory, it is not loaded again.
 
 ## The clock
