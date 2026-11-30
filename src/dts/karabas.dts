@@ -130,9 +130,20 @@
                 interrupts = <1>;
                 status = "okay";
             };
+
+            /* Ф7: the ESP8266 of the board (lx_uart + lx_serial). clock-frequency: the karabas patch of the
+               liteuart driver sets the bit time (DIV, 0x20) from the termios speed; 115200 after a reset */
+            liteuart1: serial@f0005000 {
+                compatible = "litex,liteuart";
+                reg = <0xf0005000 0x100>;
+                interrupts = <4>;
+                clock-frequency = <75000000>;
+                status = "okay";
+            };
         };
 
         aliases {
             serial0 = &liteuart0;
+            serial1 = &liteuart1;
         };
 };

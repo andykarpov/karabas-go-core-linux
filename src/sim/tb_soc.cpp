@@ -84,7 +84,7 @@ int main(int argc, char **argv) {
     t->reset = 1;
     t->ld_kind = 0; t->ld_slot = 0; t->ld_active = 0; t->ld_addr = 0; t->ld_data = 0; t->ld_wr = 0;
     t->con_in_data = 0; t->con_in_wr = 0; t->con_out_full = 0;
-    t->kbd_code = 0; t->kbd_wr = 0; t->clk_pix = 0; t->fb_vadr = 0;
+    t->kbd_code = 0; t->kbd_wr = 0; t->clk_pix = 0; t->fb_vadr = 0; t->esp_rxd = 1;
     t->sdc_img_mounted = 0; t->sdc_img_size = 0; t->img_wp = 0; t->sdc_busy = 0; t->sdc_done = 0; t->sdc_error = 0;
     t->sdc_byte_in_strobe = 0; t->sdc_byte_addr = 0; t->sdc_byte_in_data = 0;
     t->rtc_do = 0;

@@ -1,0 +1,2 @@
+source "$BR2_EXTERNAL_KARABAS_PATH/package/hev-socks5-tunnel/Config.in"
+source "$BR2_EXTERNAL_KARABAS_PATH/package/kgnet/Config.in"

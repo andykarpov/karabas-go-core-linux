@@ -1,0 +1,7 @@
+config BR2_PACKAGE_KGNET
+	bool "kgnet"
+	select BR2_PACKAGE_HEV_SOCKS5_TUNNEL
+	help
+	  The network of the Karabas Linux core: a SOCKS5 server over
+	  the AT commands of the ESP8266 of the board (ttyLXU1), and
+	  the init script that brings up tun0 (hev-socks5-tunnel).

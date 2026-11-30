@@ -123,11 +123,7 @@ assign WWR_N = 1'b1;
 assign WRESET_N = 1'b1;
 assign WD = 16'bz;
 
-assign ESP_RESET_N = 1'bz;
 assign ESP_BOOT_N = 1'bz;
-assign UART_RX = 1'bz;
-assign UART_TX = 1'bz;
-assign UART_CTS = 1'bz;
 
 assign TAPE_OUT = 1'b0;
 assign FT_RESET = 1'b1;
@@ -321,6 +317,21 @@ wire cpu_run, kernel_loaded;
 wire [13:0] fb_vadr;
 wire [31:0] fb_vdat;
 
+// the ESP8266 (Ф7): the second UART of the SoC on its pins (UART_RX from the module, UART_TX to it, UART_CTS:
+// 1 = the module stops sending)
+wire esp_txd, esp_cts;
+assign UART_RX = 1'bz;
+assign UART_TX = esp_txd;
+assign UART_CTS = esp_cts;
+// the module back to its stored settings (115200, CIPMUX 0) at the start and at the Reset item: ESP_RESET_N low
+// for 2^22 clocks (56 ms), then Z (the pull-up of the board), as the boot core. ESP_BOOT_N stays Z (boot from flash).
+// The Mini G has no ESP_RESET_N: the firmware resets the module at every core load and at the Reset item.
+reg [22:0] esp_rst_cnt = 23'd0;
+always @(posedge clk_sys)
+	if (areset | sw_reset) esp_rst_cnt <= 23'd0;
+	else if (!esp_rst_cnt[22]) esp_rst_cnt <= esp_rst_cnt + 1'd1;
+assign ESP_RESET_N = esp_rst_cnt[22] ? 1'bz : 1'b0;
+
 lx_soc soc (
 	.clk(clk_sys),
 	.reset(areset | sw_reset),
@@ -333,6 +344,7 @@ lx_soc soc (
 	.sdc_byte_in_strobe(sdc_byte_in_strobe), .sdc_byte_addr(sdc_byte_addr), .sdc_byte_in_data(sdc_byte_in_data),
 	.sdc_byte_out_data(sdc_byte_out_data),
 	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_do(rtc_do),
+	.esp_rxd(UART_RX), .esp_txd(esp_txd), .esp_cts(esp_cts),
 	.kbd_code(ps2_code), .kbd_wr(ps2_wr & ~ps2_kind),   // set 2 bytes only (the firmware sends XT bytes too)
 	.clk_pix(clk_pix), .fb_vadr(fb_vadr), .fb_vdat(fb_vdat),
 	.cpu_run(cpu_run), .kernel_loaded(kernel_loaded),

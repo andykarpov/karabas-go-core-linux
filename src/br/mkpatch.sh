@@ -1,8 +1,9 @@
 #!/bin/bash
 # The kernel patch of the core (src/br/linux-patches/0001-karabas-drivers.patch): the drivers of src/br/drivers
-# (kgblk: the disk, rtc-karabas: the clock) with their Kconfig / Makefile lines, against the Linux release tarball
-# with the patches of linux-on-litex-vexriscv that touch drivers/block or drivers/rtc (buildroot applies those first:
-# 0019 LiteSATA changes drivers/block/Kconfig and Makefile).
+# (kgblk: the disk, rtc-karabas: the clock) with their Kconfig / Makefile lines, and the speed of the liteuart
+# (Ф7: the ESP8266 port), against the Linux release tarball with the patches of linux-on-litex-vexriscv that touch
+# drivers/block, drivers/rtc or the liteuart (buildroot applies those first: 0019 LiteSATA changes
+# drivers/block/Kconfig and Makefile, 0021 the liteuart rx irqs).
 #   mkpatch.sh <linux-6.12.tar.xz> <linux-on-litex-vexriscv/buildroot/patches/linux/6.12>
 set -eu
 T=$(cd "$(dirname "${1:?tarball}")" && pwd)/$(basename "$1")
@@ -10,15 +11,15 @@ LP=$(cd "${2:?litex patches dir}" && pwd)
 D=$(cd "$(dirname "$0")" && pwd)
 W=$(mktemp -d); trap 'rm -rf "$W"' EXIT
 V=$(basename "$T" .tar.xz)
-tar -C "$W" -xJf "$T" "$V/drivers/block" "$V/drivers/rtc"
+tar -C "$W" -xJf "$T" "$V/drivers/block" "$V/drivers/rtc" "$V/drivers/tty/serial/liteuart.c"
 for p in "$LP"/*.patch; do
 	files=$(grep '^+++ b/' "$p" | sed 's#^+++ b/##; s#\t.*##')
-	echo "$files" | grep -qvE '^drivers/(block|rtc)/' && continue
+	echo "$files" | grep -qvE '^drivers/(block/|rtc/|tty/serial/liteuart\.c$)' && continue
 	patch -s -d "$W/$V" -p1 < "$p"
 	echo "base: $(basename "$p")"
 done
 mkdir -p "$W/a/drivers" "$W/b/drivers"
-for f in block/Kconfig block/Makefile rtc/Kconfig rtc/Makefile; do
+for f in block/Kconfig block/Makefile rtc/Kconfig rtc/Makefile tty/serial/liteuart.c; do
 	mkdir -p "$W/a/drivers/$(dirname $f)" "$W/b/drivers/$(dirname $f)"
 	cp "$W/$V/drivers/$f" "$W/a/drivers/$f"; cp "$W/$V/drivers/$f" "$W/b/drivers/$f"
 done
@@ -51,10 +52,30 @@ ins(d + "/rtc/Kconfig", "config RTC_DRV_GOLDFISH", """config RTC_DRV_KARABAS
 	  keeps for the core.
 
 """)
+# liteuart: a node with clock-frequency has a bit time register (DIV at 0x20, lx_uart of the core: the ESP8266
+# port); set_termios writes clock / baud there. The console (no clock-frequency) stays as it was.
+u = d + "/tty/serial/liteuart.c"
+ins(u, "\n/* events */", "#define OFF_DIV\t\t0x20\t/* karabas: the bit time in clocks (nodes with clock-frequency) */\n")
+s = open(u).read()
+a = """	baud = uart_get_baud_rate(port, new, old, 0, 460800);
+"""
+assert s.count(a) == 1
+s = s.replace(a, """	if (port->uartclk) {
+		/* karabas: a real line (lx_serial), the clock divided by the bit time */
+		baud = uart_get_baud_rate(port, new, old, 1200, port->uartclk / 16);
+		writel(DIV_ROUND_CLOSEST(port->uartclk, baud), port->membase + OFF_DIV);
+	} else
+		baud = uart_get_baud_rate(port, new, old, 0, 460800);
+""")
+open(u, "w").write(s)
+ins(u, "	/* values not from device tree */", """	/* karabas: the clock of the bit time register (optional) */
+	of_property_read_u32(pdev->dev.of_node, "clock-frequency", &port->uartclk);
+
+""")
 ins(d + "/rtc/Makefile", "obj-$(CONFIG_RTC_DRV_GOLDFISH)	+= rtc-goldfish.o\n", "obj-$(CONFIG_RTC_DRV_KARABAS)	+= rtc-karabas.o\n", after=True)
 EOP
 mkdir -p "$D/linux-patches"
 rm -f "$D"/linux-patches/*.patch
-{ printf 'From: Claude <noreply@anthropic.com>\nSubject: [PATCH] karabas: kgblk (the disk) and rtc-karabas (the clock) of the Karabas Linux core\n\n---\n'
+{ printf 'From: Claude <noreply@anthropic.com>\nSubject: [PATCH] karabas: kgblk (the disk), rtc-karabas (the clock), the liteuart speed of the Karabas Linux core\n\n---\n'
   cd "$W" && diff -Nur a b || true; } > "$D/linux-patches/0001-karabas-drivers.patch"
 echo "$D/linux-patches/0001-karabas-drivers.patch: $(grep -c '^+++' "$D/linux-patches/0001-karabas-drivers.patch") files"

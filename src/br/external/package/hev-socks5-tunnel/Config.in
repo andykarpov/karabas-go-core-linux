@@ -1,0 +1,8 @@
+config BR2_PACKAGE_HEV_SOCKS5_TUNNEL
+	bool "hev-socks5-tunnel"
+	depends on BR2_TOOLCHAIN_HAS_THREADS
+	help
+	  A tun to SOCKS5 tunnel (lwIP, coroutines): the TCP of tun0
+	  goes to a SOCKS5 server, the names of its mapped DNS too.
+
+	  https://github.com/heiher/hev-socks5-tunnel
