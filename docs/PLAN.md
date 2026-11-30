@@ -213,3 +213,16 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   0019 LiteSATA меняет drivers/block/Makefile). mono1 в simplefb — патч linux-on-litex 0022 (не апстрим).
 - DTS: убран reserved-memory для OpenSBI (OpenSBI сам добавляет mmode_resv0/1; было «OVERLAP DETECTED»).
 - Mini G: 8 234 LUT (54 %), 3 288 slices (87 %), 26 RAMB16, тайминги на 75 MHz сходятся.
+
+## Ф5 — Go / Mini (2026-11-30, ветка f5-boards)
+
+- Топы Go и Mini: `src/tools/mktops.py` делает их из топа Mini G (по образцу core-maximite: видео VGA на Go,
+  HDMI + сигма-дельта на Mini, разводка ЦАП / АЦП / MIDI / FT_CLK_OUT своей платы). README на английском и русском.
+- Mini: 8 061 LUT (53 %), 3 248 slices (86 %), 26 RAMB16, тайминги на 75 MHz сходятся с `-t 2`.
+- Go: с `-t 2` PAR развёл, но не держал 75 MHz (−0.47 нс, один путь CPU: сумматор → dcache с сетью 8.8 нс через
+  кристалл; PAR −ol high −xe c больше часа не улучшал), `-t 3` −0.71 нс (MulDiv). **`-t 4`: сходится**, 6 710 LUT
+  (44 %), 2 220 slices (59 %); `MAP_T_go ?= 4` в Makefile.
+- `linux.kg` с тремя платами: Mini G проверена на плате (загрузка, корень на `/linux/root.img`, вход на экране и по
+  USB); Go и Mini на платах не запускались.
+- legal-info для релиза: `README`, `buildroot.config`, `manifest.csv`, `licenses/`, `sources/` (исходники ядра с
+  патчами linux-on-litex и нашим `0001-karabas-drivers.patch`, busybox, musl, gcc, OpenSBI) без host-sources, 248 MB.
