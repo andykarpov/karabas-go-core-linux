@@ -13,6 +13,7 @@
  ROMs of the .kg); the frame of the text console in block RAM (lx_fb); the SRAM is unused.
  Video: lx_video (640 x 480 x 1 bit of lx_fb = the Linux simple-framebuffer, fbcon on tty1), the OSD of link v2
  over it, HDMI. Syncs negative.
+ Clock: the DS1307 registers of kg_mcu2 (rtc_mode 1) <-> lx_rtc (rtc-karabas driver).
  Disk: slot 1 of the file mounter (OSD item Disk, /linux/root.img) <-> lx_blk (kgblk driver).
  Console: port 0 of kg_mcu2 (the USB serial) <-> lx_uart (liteuart registers, ttyLXU0); the keyboard: the PS/2
  set 2 bytes of kg_mcu2 (PS2_KIND 0; the XT bytes of each key, kind 1, are dropped) -> lx_ps2 (altera_ps2 + atkbd).
@@ -217,6 +218,9 @@ wire [63:0] sdc_img_size;
 wire [31:0] sdc_sector;
 wire [8:0] sdc_byte_addr;
 wire sdc_rd, sdc_wr, sdc_busy, sdc_done, sdc_error, sdc_byte_in_strobe;
+// the clock (lx_rtc)
+wire [7:0] rtc_a, rtc_di, rtc_do;
+wire rtc_cs;
 
 kg_mcu2 #(
 	.SW_N(1),
@@ -225,7 +229,9 @@ kg_mcu2 #(
 	.ENABLE_OSD(1),
 	.ENABLE_IMG(1),      // slot 1: the disk image (lx_blk, kgblk), OSD item Disk (slot 0 is the FL item Kernel)
 	.IMG_OUT_LATENCY(2), // the sector buffer of lx_blk
-	.ENABLE_RTC(0),      // Ф4
+	.ENABLE_RTC(1),      // the DS1307 registers (core.json rtc_mode 1) for lx_rtc / rtc-karabas
+	.RTC_SEND_LIMIT(64),
+	.RTC_COALESCE(1),
 	.ENABLE_PORTS(4'b0001), // port 0: the USB serial = the console
 	.PORT_IN_AW(8),      // 256 bytes to the host (the boot log goes out at the CPU's pace)
 	.ENABLE_AUX(1),      // MATRIX_CMD: the audio peaks; DEBUG_*: the state of the core
@@ -269,8 +275,8 @@ kg_mcu2 #(
 	.PORT_OUT_DATA(port_out_data), .PORT_OUT_WR(port_out_wr), .PORT_OUT_READY({ 3'b111, con_in_ready }),
 	.PORT_IN_DATA({ 24'd0, con_out_data }), .PORT_IN_WR({ 3'd0, con_out_wr }),
 	.PORT_CFG(128'd0), .PORT_IN_FULL(port_in_full), .PORT_STAT(), .PORT_STAT_WR(),
-	.RTC_A(8'd0), .RTC_DI(8'd0), .RTC_CS(1'b0), .RTC_WR_N(1'b1), .MATRIX_CMD(matrix_cmd), .MATRIX_CMD_WR(matrix_cmd_wr),
-	.DEBUG_ADDR(dbg_addr), .DEBUG_DATA(dbg_data), .RTC_DO(),
+	.RTC_A(rtc_a), .RTC_DI(rtc_di), .RTC_CS(rtc_cs), .RTC_WR_N(~rtc_cs), .MATRIX_CMD(matrix_cmd), .MATRIX_CMD_WR(matrix_cmd_wr),
+	.DEBUG_ADDR(dbg_addr), .DEBUG_DATA(dbg_data), .RTC_DO(rtc_do),
 
 	.FT_SPI_ON(ft_spi_on), .FT_VGA_ON(), .FT_RESET(), .FT_SCK(), .FT_MOSI(ft_mosi), .FT_MISO(FT_SPI_MISO),
 	.FT_CS_N(ft_cs_n),
@@ -311,6 +317,7 @@ lx_soc soc (
 	.sdc_sector(sdc_sector), .sdc_busy(sdc_busy), .sdc_done(sdc_done), .sdc_error(sdc_error),
 	.sdc_byte_in_strobe(sdc_byte_in_strobe), .sdc_byte_addr(sdc_byte_addr), .sdc_byte_in_data(sdc_byte_in_data),
 	.sdc_byte_out_data(sdc_byte_out_data),
+	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_do(rtc_do),
 	.kbd_code(ps2_code), .kbd_wr(ps2_wr & ~ps2_kind),   // set 2 bytes only (the firmware sends XT bytes too)
 	.clk_pix(clk_pix), .fb_vadr(fb_vadr), .fb_vdat(fb_vdat),
 	.cpu_run(cpu_run), .kernel_loaded(kernel_loaded),

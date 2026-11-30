@@ -15,6 +15,7 @@
    0x50000000 the frame of the text console (lx_fb, Ф2): 640 x 480 x 1 bit, 38400 bytes (simple-framebuffer mono1)
    0xf0001000 UART (lx_uart, liteuart registers)
    0xf0002000 keyboard (lx_ps2, altera_ps2 registers, Ф2); PLIC source 2
+   0xf0004000 clock (lx_rtc, Ф4: the DS1307 registers of kg_mcu2, rtc-karabas driver)
    0xf0003000 disk (lx_blk, Ф3: the image in slot 1 of the file mounter, kgblk driver); PLIC source 3
    0xf0010000 CLINT (64 KB, in the cluster)
    0xf0c00000 PLIC (4 MB, in the cluster); source 1 = the UART
@@ -65,6 +66,12 @@ module lx_soc #(
 	input wire [8:0] sdc_byte_addr,
 	input wire [7:0] sdc_byte_in_data,
 	output wire [7:0] sdc_byte_out_data,
+
+	// the clock (kg_mcu2 RTC, DS1307 registers)
+	output wire [7:0] rtc_a,
+	output wire [7:0] rtc_di,
+	output wire rtc_cs,
+	input wire [7:0] rtc_do,
 
 	// the frame for the video (clk_pix)
 	input wire clk_pix,
@@ -133,6 +140,7 @@ wire s_fb = p_adr[29:14] == (32'h50000000 >> 16);    // 0x50000000..0x5000ffff
 wire s_uart = p_adr[29:6] == (32'hf0001000 >> 8);    // 0xf0001000..0xf00010ff
 wire s_ps2 = p_adr[29:6] == (32'hf0002000 >> 8);     // 0xf0002000..0xf00020ff
 wire s_blk = p_adr[29:10] == (32'hf0003000 >> 12);   // 0xf0003000..0xf0003fff
+wire s_rtc = p_adr[29:6] == (32'hf0004000 >> 8);     // 0xf0004000..0xf00040ff
 wire s_clint = p_adr[29:14] == (32'hf0010000 >> 16); // 0xf0010000..0xf001ffff
 wire s_plic = p_adr[29:20] == (32'hf0c00000 >> 22);  // 0xf0c00000..0xf0ffffff
 wire p_req = p_cyc & p_stb;
@@ -252,10 +260,21 @@ lx_blk blk (
 	.sdc_byte_out_data(sdc_byte_out_data)
 );
 
+// ------------------------------------------------------------------ the clock
+
+wire r_ack;
+wire [31:0] r_dat;
+lx_rtc rtc (
+	.clk(clk),
+	.wb_cyc(p_cyc & s_rtc & ~cpu_reset), .wb_stb(p_stb & s_rtc & ~cpu_reset), .wb_we(p_we), .wb_adr(p_adr[5:0]),
+	.wb_dat_i(p_dat_o[7:0]), .wb_dat_o(r_dat), .wb_ack(r_ack),
+	.rtc_a(rtc_a), .rtc_di(rtc_di), .rtc_cs(rtc_cs), .rtc_do(rtc_do)
+);
+
 // ------------------------------------------------------------------ the rest of the bus: ack, 0
 
 reg z_ack = 1'b0;
-wire s_none = ~(s_sd | s_fb | s_uart | s_ps2 | s_blk | s_clint | s_plic);
+wire s_none = ~(s_sd | s_fb | s_uart | s_ps2 | s_blk | s_rtc | s_clint | s_plic);
 always @(posedge clk)
 	z_ack <= p_req & s_none & ~z_ack & ~cpu_reset;
 
@@ -266,6 +285,7 @@ always @(*) begin
 	else if (s_uart) begin p_ack = u_ack; p_dat_i = u_dat; end
 	else if (s_ps2) begin p_ack = k_ack; p_dat_i = k_dat; end
 	else if (s_blk) begin p_ack = b_ack; p_dat_i = b_dat; end
+	else if (s_rtc) begin p_ack = r_ack; p_dat_i = r_dat; end
 	else if (s_clint) begin p_ack = c_ack; p_dat_i = c_dat; end
 	else if (s_plic) begin p_ack = pl_ack; p_dat_i = pl_dat; end
 	else p_ack = z_ack;

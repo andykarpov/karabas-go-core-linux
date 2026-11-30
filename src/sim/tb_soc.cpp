@@ -87,6 +87,7 @@ int main(int argc, char **argv) {
     t->kbd_code = 0; t->kbd_wr = 0; t->clk_pix = 0; t->fb_vadr = 0;
     t->sdc_img_mounted = 0; t->sdc_img_size = 0; t->img_wp = 0; t->sdc_busy = 0; t->sdc_done = 0; t->sdc_error = 0;
     t->sdc_byte_in_strobe = 0; t->sdc_byte_addr = 0; t->sdc_byte_in_data = 0;
+    t->rtc_do = 0;
     t->sdr_dq_i = 0;
 
     bool open[4] = {false, false, false, false};

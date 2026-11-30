@@ -189,3 +189,8 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
 - **Плата (2026-11-30): корень на диске.** `EXT4-fs (kgblk0): mounted ... r/w`, `df`: /dev/kgblk0 51.1M на /;
   файл в /root пережил Reset ядра из OSD (журнал ext4 восстановился). Запись ~100 KB/s (dd 512 KB с fsync за 5 с).
   Reset (Menu+F12) перезапускает OpenSBI и ядро из SDRAM без повторной загрузки Image — работает.
+
+## Решение по GPL (пользователь, 2026-11-30)
+
+Исходники GPL — архив `make legal-info` buildroot (исходники ядра, busybox, musl, патчи, лицензии) ассетом релиза
+рядом с linux.img / root.img.
