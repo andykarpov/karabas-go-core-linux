@@ -95,8 +95,12 @@ CONFIG_RTC_CLASS=y
 CONFIG_RTC_HCTOSYS=y
 CONFIG_RTC_DRV_KARABAS=y
 
-# network: local sockets only (syslogd, later SLIP over the ESP32)
+# network: local sockets + IPv4 (Ф7: over the ESP8266)
 CONFIG_NET=y
 CONFIG_UNIX=y
 CONFIG_INET=y
+# Ф7: tun0 of the network daemon (ESP8266 AT -> SOCKS -> tun2socks)
+CONFIG_NETDEVICES=y
+CONFIG_NET_CORE=y
+CONFIG_TUN=y
 # CONFIG_IPV6 is not set

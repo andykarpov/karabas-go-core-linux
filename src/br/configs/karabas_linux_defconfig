@@ -95,3 +95,23 @@ BR2_TOOLCHAIN_BUILDROOT_MUSL=y
 BR2_JLEVEL=3
 # the rootfs built into the Image: /linux/linux.img is one file (docs/PLAN.md Ф1)
 BR2_TARGET_ROOTFS_INITRAMFS=y
+
+# Ф6: programs. They go into root.img only: board/post-fakeroot.sh leaves busybox alone in the initramfs (cpio)
+BR2_TARGET_ROOTFS_EXT2_SIZE="256M"
+# vim and less replace busybox applets: buildroot hides them without this
+BR2_PACKAGE_BUSYBOX_SHOW_OTHERS=y
+BR2_PACKAGE_NCURSES=y
+BR2_PACKAGE_NCURSES_WCHAR=y
+BR2_PACKAGE_MC=y
+BR2_PACKAGE_NANO=y
+BR2_PACKAGE_VIM=y
+BR2_PACKAGE_LESS=y
+BR2_PACKAGE_HTOP=y
+BR2_PACKAGE_TMUX=y
+BR2_PACKAGE_LINKS=y
+BR2_PACKAGE_E2FSPROGS=y
+BR2_PACKAGE_MBEDTLS=y
+BR2_PACKAGE_LIBCURL=y
+BR2_PACKAGE_LIBCURL_CURL=y
+BR2_PACKAGE_LIBCURL_MBEDTLS=y
+BR2_PACKAGE_CA_CERTIFICATES=y

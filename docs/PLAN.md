@@ -226,3 +226,39 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   USB); Go и Mini на платах не запускались.
 - legal-info для релиза: `README`, `buildroot.config`, `manifest.csv`, `licenses/`, `sources/` (исходники ядра с
   патчами linux-on-litex и нашим `0001-karabas-drivers.patch`, busybox, musl, gcc, OpenSBI) без host-sources, 248 MB.
+
+## Решения пользователя (2026-11-30, после релиза 26113001)
+
+- Порядок: **Ф6 — программы** (mc и прочее), **Ф7 — сеть**.
+- Сеть — вариант А: прошивка ESP8266 остаётся стандартной AT (CRISS и настройка Wi-Fi в меню работают как
+  раньше); в FPGA второй UART (`lx_uart`) на ESP, в Linux демон: `tun0` + tun2socks → SOCKS-сервер → `AT+CIPSTART`
+  / `CIPSEND` (до 5 соединений, DNS через `AT+CIPDOMAIN`, без входящих). Скорость UART ESP поднимается до
+  **921600 через `AT+UART_CUR`** (не сохраняется во flash ESP: после сброса снова 115200).
+
+## Ф6 — программы (план)
+
+- Два корня: `linux.img` — маленький initramfs (busybox, musl, `/init`, getty), всё остальное только в
+  `root.img` (ext4, 256 MB). Без образа система работает из памяти с одним busybox.
+  Как: buildroot без `BR2_TARGET_ROOTFS_INITRAMFS`; post-image собирает малое дерево из `target/` и перелинковывает
+  ядро с `CONFIG_INITRAMFS_SOURCE` на него (то же, что делает сам buildroot для initramfs, но со своим списком).
+- Пакеты: mc (glib2, slang), nano, vim, less, htop, tmux, links, dropbear (клиент), wget, libcurl (curl) с TLS,
+  e2fsprogs. Проверка: размеры, свободная память, время запуска mc с образа.
+- Замер на Mini G (2026-11-30, релиз 26113001): чтение `/dev/kgblk0` после `drop_caches` — 4 MB за 14.7 с, **~280 КБ/с**
+  (~1.8 мс на сектор: посекторный обмен с прошивкой; FL грузит ~650 КБ/с). Холодный запуск mc с glib ≈ 10–15 с.
+  Ускорение (несколько секторов на запрос, если IMG kg_mcu2 позволяет) — отдельным пунктом, если будет мешать.
+- Ядро: добавлены `NETDEVICES` + `TUN` (для Ф7, чтобы не трогать конфиг дважды); pty / futex / epoll / inotify уже были.
+
+### Ф6 — итог (2026-11-30)
+
+- Сделано иначе, чем в плане: buildroot собирает обычный initramfs, а `board/post-fakeroot.sh` чистит только дерево
+  cpio (`.../buildroot-fs/cpio/target`): остаются busybox, musl, `/etc`, `/init`, ссылки апплетов busybox (vi, less
+  и др., которые в полном дереве заменены пакетами, восстанавливаются по `busybox.links`). Ext4 собирается из полного
+  дерева. Одна сборка, один legal-info. vim / less требуют `BR2_PACKAGE_BUSYBOX_SHOW_OTHERS`.
+- Пакеты: mc, vim, nano, less, htop, tmux, links, curl (mbedTLS, ca-certificates), e2fsprogs. dropbear — в Ф7.
+- Размеры: `linux.img` 6.4 MB (встроенный cpio 1.97 MB), `root.img` 256 MB (занято 36 MB).
+- qemu: `src/tools/qemu_apps.py` (полное дерево как внешний initrd, 256M) — 13 проверок, все проходят.
+- Mini G (2026-11-30): загрузка с `root.img` 256 MB, после `drop_caches` время запуска (`--version`): mc 8.3 с
+  (повторно 0.4 с), vim 14.9 с, curl 7.4 с, links 6.2 с, tmux 3.8 с, htop 1.4 с, nano 1.2 с. Память после входа:
+  свободно 11.8 MB + кэш 13.5 MB (available 23.4 MB из 27.7). mc на экране (tty2, `openvt`) рисует рамки, выход по
+  F10 с клавиатуры платы.
+- Узкое место — чтение диска (~280 КБ/с): ускорение `lx_blk` / прошивки — в бэклог.
