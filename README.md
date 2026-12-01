@@ -2,7 +2,7 @@
 
 [Русская версия](README.ru.md)
 
-Real Linux (with an MMU) on the Karabas Go board family (Xilinx Spartan-6 XC6SLX25): a VexRiscv-SMP soft CPU (RV32IMA, Sv32 MMU, 75 MHz, 4 KB caches) runs OpenSBI, Linux 6.12 and a buildroot userland (busybox, musl) and programs on the disk image (mc, vim, nano, less, htop, tmux, links, curl, wget, ssh) with a text console on the screen and on the USB serial port of the board, a USB keyboard, a root file system on an image file on the SD card, the clock of the board and a network over the Wi-Fi module of the board (ESP8266). The screen is a colour framebuffer (8 bits a pixel, 256 colours); there is no X / graphics desktop.
+Real Linux (with an MMU) on the Karabas Go board family (Xilinx Spartan-6 XC6SLX25): a VexRiscv-SMP soft CPU (RV32IMA, Sv32 MMU, 75 MHz, 8 KB 2-way caches) runs OpenSBI, Linux 6.12 and a buildroot userland (busybox, musl) and programs on the disk image (mc, vim, nano, less, htop, tmux, links, curl, wget, ssh) with a text console on the screen and on the USB serial port of the board, a USB keyboard, a root file system on an image file on the SD card, the clock of the board and a network over the Wi-Fi module of the board (ESP8266). The screen is a colour framebuffer (8 bits a pixel, 256 colours); there is no X / graphics desktop.
 
 | Board | Video | Sound |
 |---|---|---|

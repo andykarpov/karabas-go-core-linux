@@ -1,7 +1,7 @@
 {
     "id": "linux",
     "name": "Linux",
-    "build": "26120101",
+    "build": "26120102",
     "visible": true,
     "type": "osd",
     "order": 31,
@@ -20,17 +20,17 @@
     "boards": {
         "go": {
             "link": 2,
-            "build": "26120101",
+            "build": "26120102",
             "bitstream": "karabas_go.bin"
         },
         "mini": {
             "link": 2,
-            "build": "26120101",
+            "build": "26120102",
             "bitstream": "karabas_mini.bin"
         },
         "minig": {
             "link": 2,
-            "build": "26120101",
+            "build": "26120102",
             "bitstream": "karabas_minig.bin"
         }
     },
