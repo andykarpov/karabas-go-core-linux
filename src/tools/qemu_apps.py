@@ -61,6 +61,35 @@ check("ssh", "ssh -V 2>&1 | tail -1", "Dropbear v[0-9]")
 check("kgnet", "kgnet -h 2>&1", r"\[-d /dev/ttyLXU1\]")
 check("hev-socks5-tunnel", "hev-socks5-tunnel 2>&1", "Version: 2")
 check("mkfs.ext4","mkfs.ext4 -V 2>&1 | head -1", "mke2fs [0-9]")
+# Ф10: UTF-8 and Cyrillic (the font loads on a framebuffer only: here just the file; the keymap loads on any VT)
+check("LANG", "printf 'LANG=%s\\n' \"$LANG\"", "LANG=C.UTF-8")
+check("console font", "od -An -tx1 -N4 /etc/kbd/font.psf", "36 04 02 10")
+# busybox dumpkmap reads back the fixed tables 0-2, 4-6, 8-10, 12 (a table the map lacks: K_NOSUCHMAP, K_HOLEs;
+# key 0 = K_HOLE of a table that loadkmap allocated, not one of the kernel defkeymap: K_ALLOCATED): its md5
+# against the same cut of our map
+def kmap_dump_md5():
+    import hashlib, struct
+    d = open(f"{IMG}/../target/etc/kbd/us-ru.kmap", "rb").read()
+    t, off = {}, 263
+    for i in range(256):
+        if d[7 + i]:
+            t[i] = d[off:off + 256]; off += 256
+    fl = b"\1\1\1\0\1\1\1\0\1\1\1\0\1"
+    out = b"bkeymap" + fl + bytes(256 - len(fl))
+    for i in range(13):
+        if fl[i]:
+            v = t.get(i, struct.pack("<128H", 0x027f, *[0x0200] * 127))
+            if i not in (0, 1, 2, 4, 5, 8, 12) and v[:2] == b"\0\2":
+                v = b"\x7e\2" + v[2:]
+            out += v
+    return hashlib.md5(out).hexdigest()
+
+
+check("keymap us / ru", "/sbin/loadkmap < /etc/kbd/us-ru.kmap && /bin/dumpkmap | md5sum | sed 's/^/KM:/'",
+      "KM:" + kmap_dump_md5())
+u = lambda t: t.encode().decode("latin-1")  # the console is read as latin-1: UTF-8 bytes as they are
+# busybox counts characters by UTF-8 only with UNICODE_SUPPORT (else 8 bytes = 8 characters)
+check("busybox UTF-8", u("printf файл | wc -m | sed 's/^ */N:/'"), r"N:4\r")
 check("tmux session (ptys)", "tmux new -d -s t 'sleep 30'; tmux ls", "t: 1 windows")
 # full-screen programs on the console: they must draw and quit on their keys
 q.sendline("mc")
