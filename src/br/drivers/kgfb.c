@@ -78,9 +78,56 @@ static int kgfb_blank(int blank, struct fb_info *info)
 	return 0;
 }
 
+/* 4 pixels of a glyph (bits 3..0 = left to right) -> the bytes of a word (little endian: the left pixel low) */
+static const u32 kgfb_tab[16] = {
+	0x00000000, 0xff000000, 0x00ff0000, 0xffff0000, 0x0000ff00, 0xff00ff00, 0x00ffff00, 0xffffff00,
+	0x000000ff, 0xff0000ff, 0x00ff00ff, 0xffff00ff, 0x0000ffff, 0xff00ffff, 0x00ffffff, 0xffffffff
+};
+
+/* glyphs (depth 1) at x and width multiples of 8: two words a source byte; anything else to cfb.
+ * Ф10: +3 % chars/s on tty1 against cfb_imageblit (the vt / fbcon code is the most of the time) */
+static void kgfb_imageblit(struct fb_info *info, const struct fb_image *image)
+{
+	u32 ct[16], fg, bg, eor;
+	u32 n = image->width >> 3, h = image->height, i, pitch;
+	const u8 *s = image->data;
+	u8 __iomem *row;
+
+	if (image->depth != 1 || (image->dx | image->width) & 7 ||
+	    info->state != FBINFO_STATE_RUNNING) {
+		cfb_imageblit(info, image);
+		return;
+	}
+	/* the source lines as fbcon packs them (bit_putcs, soft_cursor): bytes rounded up to the scan alignment */
+	pitch = (n + info->pixmap.scan_align - 1) & ~(info->pixmap.scan_align - 1);
+	fg = (image->fg_color & 0xff) * 0x01010101;
+	bg = (image->bg_color & 0xff) * 0x01010101;
+	eor = fg ^ bg;
+	for (i = 0; i < 16; i++)
+		ct[i] = (kgfb_tab[i] & eor) ^ bg;
+	row = info->screen_base + image->dy * KGFB_W + image->dx;
+	while (h--) {
+		u32 __iomem *d = (u32 __iomem *)row;
+		const u8 *p = s;
+
+		for (i = n; i; i--, p++, d += 2) {
+			u32 b = *p;
+
+			__raw_writel(ct[b >> 4], d);
+			__raw_writel(ct[b & 15], d + 1);
+		}
+		row += KGFB_W;
+		s += pitch;
+	}
+}
+
 static const struct fb_ops kgfb_ops = {
 	.owner		= THIS_MODULE,
-	FB_DEFAULT_IOMEM_OPS,
+	__FB_DEFAULT_IOMEM_OPS_RDWR,
+	.fb_fillrect	= cfb_fillrect,
+	.fb_copyarea	= cfb_copyarea,
+	.fb_imageblit	= kgfb_imageblit,
+	__FB_DEFAULT_IOMEM_OPS_MMAP,
 	.fb_check_var	= kgfb_check_var,
 	.fb_setcolreg	= kgfb_setcolreg,
 	.fb_pan_display	= kgfb_pan_display,

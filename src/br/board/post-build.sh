@@ -8,6 +8,12 @@
 #   Kernel parameter kgroot=0: stay in the initramfs.
 set -e
 T="$1"
+D=$(cd "$(dirname "$0")" && pwd)
+# Ф10: the font of tty1 with Cyrillic and a Unicode table, the us / ru keymap (Ctrl+Shift); /init loads them
+mkdir -p "$T/etc/kbd"
+cp "$D/kbd/CyrSlav-VGA16.psf" "$T/etc/kbd/font.psf"
+python3 "$D/../../tools/mkkmap.py" "$(ls -d "$BUILD_DIR"/linux-[0-9]*/ | head -1)drivers/tty/vt/defkeymap.c_shipped" \
+	> "$T/etc/kbd/us-ru.kmap"
 grep -q '^tty1::' "$T/etc/inittab" || echo 'tty1::respawn:/sbin/getty -L tty1 0 linux' >> "$T/etc/inittab"
 # dropbear is here for its client (ssh, scp): no ssh server (the network of the ESP8266 takes no incoming links)
 rm -f "$T/etc/init.d/S50dropbear"
@@ -18,6 +24,8 @@ fi
 mkdir -p "$T/etc/profile.d" "$T/root"
 cat > "$T/etc/profile.d/karabas.sh" <<'EOI'
 # karabas (src/br/board/post-build.sh): colours, the prompt, pager and editor; for bash and the busybox ash
+# UTF-8 (Ф10): musl, ncurses (mc, vim, less) take it from LANG; tty1 has a font with Cyrillic
+export LANG=C.UTF-8
 [ -x /usr/bin/less ] && export PAGER=less LESS=-R
 [ -x /usr/bin/vim ] && export EDITOR=vim
 alias ls='ls --color=auto'
@@ -51,6 +59,11 @@ exec 0</dev/console 1>/dev/console 2>/dev/console
 # at each line it scrolls, 149 lines/s instead of 407 (Ф9). A full scroll region again, the cursor to the bottom
 # row; the logo scrolls away with the next lines.
 printf '\033[r\033[999;1H' > /dev/tty1 2>/dev/null
+# Ф10: UTF-8 on the screen: a font of 256 glyphs with a Unicode table (Latin, Cyrillic, box drawing) and the
+# us / ru keymap, Ctrl+Shift toggles (src/tools/mkkmap.py). Both go to /dev/tty0 = tty1 now; the consoles opened
+# later take the font of tty1, the keymap is one for all.
+/usr/sbin/loadfont < /etc/kbd/font.psf 2>/dev/null
+/sbin/loadkmap < /etc/kbd/us-ru.kmap 2>/dev/null
 if ! grep -q 'kgroot=0' /proc/cmdline; then
 	n=0
 	while [ ! -b /dev/kgblk0 ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n + 1)); done

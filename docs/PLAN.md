@@ -404,3 +404,46 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
   407 /с; без fbcon 8 515 → 32 750 символов/с (×3,8). Дальше — отрисовка глифов (половина времени на экране).
 - Новый linux.kg требует linux.img того же релиза (только из-за сброса области прокрутки; без него работает, но
   скролл медленный).
+
+## Ф10 — консоль: глифы, UTF-8 и кириллица (план, ветка f10-glyphs)
+
+Пользователь (12-01): ssh с tty1 Mini G на ПК и claude cli работают сносно; нужны UTF-8 и кириллица на экране.
+
+1. Глифы: свой `kgfb_imageblit` (глиф шириной 8 точек — два слова на байт по таблице 16 цветов), остальное в cfb.
+   Параметр модуля `blit` для замера: 0 — cfb_imageblit, 1 — без глифов (предел), 2 — kgfb.
+   Замер (Mini G, 12-01, одно ядро, `fbt2`, символы/с на tty1): 0 — 17 100; 2 — 17 674 (+3 %, кадр верный);
+   1 (глифы не рисуются вовсе) — 21 410; fbcon отвязан — 32 750. Значит, рисование глифов — не узкое место:
+   время уходит в код vt + fbcon на CPU (без RVC, 75 МГц, кэши 8 КБ). Даже идеальный блиттер дал бы ≤ +25 %.
+2. UTF-8 на tty1. Что уже есть: ядро — `CONSOLE_TRANSLATIONS=y`, VT по умолчанию в UTF-8 (`vt.default_utf8=1`);
+   busybox — `loadfont` (PSF2) и `loadkmap`; ncurses с wchar; musl — UTF-8 при любом `LANG`, кроме C / POSIX.
+   Нет: шрифта с кириллицей и таблицей Unicode (встроенный VGA 8x16 — только cp437), `UNICODE_SUPPORT` в busybox
+   (ash и ls на корне в памяти режут не-ASCII), `LANG` в профиле.
+   - Шрифт: 8x16, **256 глифов** (512 у fbcon отнимают бит цвета: 8 цветов текста вместо 16), латиница +
+     кириллица + псевдографика (рамки mc) с таблицей Unicode. Кандидаты: из консольных шрифтов kbd (`cyr-sun16`,
+     `UniCyr_8x16`) или Terminus `ter-*16n` (OFL); выбор — по виду на плате. Файл PSF (~5–9 КБ) в initramfs,
+     `/init` грузит его на tty1 (`loadfont < … > /dev/tty1`) до getty.
+   - busybox: `UNICODE_SUPPORT` (+ `FEATURE_CHECK_UNICODE_IN_ENV`), фрагмент конфигурации в src/br.
+   - `/etc/profile.d/karabas.sh`: `LANG=C.UTF-8` (mc, vim, less, bash, ash).
+   - Ввод: раскладка ru для PS/2 (`loadkmap`, двоичная карта из `ru.map` kbd через `loadkeys -b`). Переключение
+     рус / лат — **Ctrl+Shift** (пользователь, 12-01): в карте Shift при нажатом Ctrl (и Ctrl при нажатом Shift)
+     — `AltGr_Lock` (русская таблица — AltGr), обе Ctrl / обе Shift. Индикатор раскладки — светодиод
+     (ScrollLock) или OSD, если просто. Можно отдельным шагом после вывода.
+   - Проверки: qemu_apps.py (LANG, шрифт грузится), на плате — кириллица в `ls`, mc, vim, ssh + claude на ПК.
+3. Лицензия шрифта — в legal-info (kbd GPL / Terminus OFL).
+
+Сделано (12-01, сборка, до платы):
+- `blit` убран: `kgfb_imageblit` — единственный путь (+3 %).
+- Шрифт `src/br/board/kbd/CyrSlav-VGA16.psf` (console-setup, глифы u_vga16.bdf, лицензия MIT-типа — в `kbd/README`):
+  PSF1, 256 глифов 8x16, таблица Unicode; есть кириллица (рус / укр / бел), рамки, ░▒█, стрелки, «», №, €.
+  Вид — как встроенный VGA 8x16. В `/etc/kbd/font.psf`, `/init` грузит `loadfont` (на /dev/tty0 = tty1; консоли,
+  открытые позже, берут шрифт и таблицу Unicode у tty1).
+- Раскладка: `ckbcomp` + `loadkeys -b` на ПК не собирают карту (kbd ПК не знает keysym `number_acronym`) →
+  свой `src/tools/mkkmap.py`: из `defkeymap.c_shipped` ядра (us) + слой ru (ЙЦУКЕН, как XKB ru) → двоичная карта
+  busybox `loadkmap` (`/etc/kbd/us-ru.kmap`, 6,4 КБ, делает post-build.sh). Слой ru — бит AltGr; правый Alt — Alt.
+  Ctrl+Shift: Shift в таблицах Ctrl (4, 6) и Ctrl в таблицах Shift (1, 3) — `AltGr_Lock`; клавиша даёт замок только
+  там, где не нажата сама, — отпускание всегда видит своё действие (Shift не залипает). Таблицы Ctrl / Alt у ru — как
+  у us (Ctrl+C, Alt+F1). CapsLock: ядро применяет Caps_Lock только к латинице Latin-1, поэтому CapsLock = `CtrlL_Lock`
+  и таблицы с битом 64 — те же с переставленным регистром букв (как у ckbcomp); светодиод CapsLock не горит.
+- busybox: `src/br/busybox.fragment` (`UNICODE_SUPPORT`, без проверки LANG, `LAST_SUPPORTED_WCHAR=0`),
+  `configure.sh` ставит `BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES`. `LANG=C.UTF-8` в `profile.d/karabas.sh`.
+- qemu_apps.py: LANG, файл шрифта, карта (`loadkmap` → `dumpkmap` совпадает с файлом), имена с кириллицей в `ls -q`.

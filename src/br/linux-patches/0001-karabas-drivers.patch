@@ -3,8 +3,8 @@ Subject: [PATCH] karabas: kgblk (the disk), rtc-karabas (the clock), kgfb (the s
 
 ---
 diff -Nur a/drivers/block/Kconfig b/drivers/block/Kconfig
---- a/drivers/block/Kconfig	2026-11-30 23:56:40.455214121 +0100
-+++ b/drivers/block/Kconfig	2026-11-30 23:56:40.521803734 +0100
+--- a/drivers/block/Kconfig	2026-12-01 19:03:22.892046508 +0100
++++ b/drivers/block/Kconfig	2026-12-01 19:03:22.922785022 +0100
 @@ -82,6 +82,14 @@
  	  To compile this driver as a module, choose M here: the
  	  module will be called z2ram.
@@ -22,7 +22,7 @@ diff -Nur a/drivers/block/Kconfig b/drivers/block/Kconfig
  	depends on MACH_NINTENDO64
 diff -Nur a/drivers/block/kgblk.c b/drivers/block/kgblk.c
 --- a/drivers/block/kgblk.c	1970-01-01 01:00:00.000000000 +0100
-+++ b/drivers/block/kgblk.c	2026-11-30 23:56:40.501498363 +0100
++++ b/drivers/block/kgblk.c	2026-12-01 19:03:22.913099171 +0100
 @@ -0,0 +1,234 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
@@ -259,8 +259,8 @@ diff -Nur a/drivers/block/kgblk.c b/drivers/block/kgblk.c
 +MODULE_DESCRIPTION("Karabas Linux core disk (an image file on the SD card)");
 +MODULE_LICENSE("GPL");
 diff -Nur a/drivers/block/Makefile b/drivers/block/Makefile
---- a/drivers/block/Makefile	2026-11-30 23:56:40.462127360 +0100
-+++ b/drivers/block/Makefile	2026-11-30 23:56:40.522000180 +0100
+--- a/drivers/block/Makefile	2026-12-01 19:03:22.894843996 +0100
++++ b/drivers/block/Makefile	2026-12-01 19:03:22.922893741 +0100
 @@ -21,6 +21,7 @@
  obj-$(CONFIG_ATARI_FLOPPY)	+= ataflop.o
  obj-$(CONFIG_AMIGA_Z2RAM)	+= z2ram.o
@@ -270,8 +270,8 @@ diff -Nur a/drivers/block/Makefile b/drivers/block/Makefile
  obj-$(CONFIG_BLK_DEV_RAM)	+= brd.o
  obj-$(CONFIG_BLK_DEV_LOOP)	+= loop.o
 diff -Nur a/drivers/rtc/Kconfig b/drivers/rtc/Kconfig
---- a/drivers/rtc/Kconfig	2026-11-30 23:56:40.469369343 +0100
-+++ b/drivers/rtc/Kconfig	2026-11-30 23:56:40.522321880 +0100
+--- a/drivers/rtc/Kconfig	2026-12-01 19:03:22.898697159 +0100
++++ b/drivers/rtc/Kconfig	2026-12-01 19:03:22.923041206 +0100
 @@ -2019,6 +2019,14 @@
  	  If this driver is compiled as a module, it will be named
  	  rtc-hid-sensor-time.
@@ -288,8 +288,8 @@ diff -Nur a/drivers/rtc/Kconfig b/drivers/rtc/Kconfig
  	tristate "Goldfish Real Time Clock"
  	depends on HAS_IOMEM
 diff -Nur a/drivers/rtc/Makefile b/drivers/rtc/Makefile
---- a/drivers/rtc/Makefile	2026-11-30 23:56:40.476889466 +0100
-+++ b/drivers/rtc/Makefile	2026-11-30 23:56:40.531058640 +0100
+--- a/drivers/rtc/Makefile	2026-12-01 19:03:22.901885725 +0100
++++ b/drivers/rtc/Makefile	2026-12-01 19:03:22.923573311 +0100
 @@ -70,6 +70,7 @@
  obj-$(CONFIG_RTC_DRV_FTRTC010)	+= rtc-ftrtc010.o
  obj-$(CONFIG_RTC_DRV_GENERIC)	+= rtc-generic.o
@@ -300,7 +300,7 @@ diff -Nur a/drivers/rtc/Makefile b/drivers/rtc/Makefile
  obj-$(CONFIG_RTC_DRV_IMXDI)	+= rtc-imxdi.o
 diff -Nur a/drivers/rtc/rtc-karabas.c b/drivers/rtc/rtc-karabas.c
 --- a/drivers/rtc/rtc-karabas.c	1970-01-01 01:00:00.000000000 +0100
-+++ b/drivers/rtc/rtc-karabas.c	2026-11-30 23:56:40.503011019 +0100
++++ b/drivers/rtc/rtc-karabas.c	2026-12-01 19:03:22.913884495 +0100
 @@ -0,0 +1,113 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
@@ -416,8 +416,8 @@ diff -Nur a/drivers/rtc/rtc-karabas.c b/drivers/rtc/rtc-karabas.c
 +MODULE_DESCRIPTION("Karabas Linux core clock (the DS1307 registers of the board firmware)");
 +MODULE_LICENSE("GPL");
 diff -Nur a/drivers/tty/serial/liteuart.c b/drivers/tty/serial/liteuart.c
---- a/drivers/tty/serial/liteuart.c	2026-11-30 23:56:40.484214741 +0100
-+++ b/drivers/tty/serial/liteuart.c	2026-11-30 23:56:40.530488024 +0100
+--- a/drivers/tty/serial/liteuart.c	2026-12-01 19:03:22.905066373 +0100
++++ b/drivers/tty/serial/liteuart.c	2026-12-01 19:03:22.923320445 +0100
 @@ -37,6 +37,7 @@
  #define OFF_EV_STATUS	0x0c
  #define OFF_EV_PENDING	0x10
@@ -451,8 +451,8 @@ diff -Nur a/drivers/tty/serial/liteuart.c b/drivers/tty/serial/liteuart.c
  	port->dev = &pdev->dev;
  	port->iotype = UPIO_MEM;
 diff -Nur a/drivers/video/fbdev/Kconfig b/drivers/video/fbdev/Kconfig
---- a/drivers/video/fbdev/Kconfig	2026-11-30 23:56:40.490714457 +0100
-+++ b/drivers/video/fbdev/Kconfig	2026-11-30 23:56:40.530776161 +0100
+--- a/drivers/video/fbdev/Kconfig	2026-12-01 19:03:22.908440862 +0100
++++ b/drivers/video/fbdev/Kconfig	2026-12-01 19:03:22.923440149 +0100
 @@ -1634,6 +1634,16 @@
  	  framebuffer. ML300 carries a 640*480 LCD display on the board,
  	  ML403 uses a standard DB15 VGA connector.
@@ -472,8 +472,8 @@ diff -Nur a/drivers/video/fbdev/Kconfig b/drivers/video/fbdev/Kconfig
  	depends on FB
 diff -Nur a/drivers/video/fbdev/kgfb.c b/drivers/video/fbdev/kgfb.c
 --- a/drivers/video/fbdev/kgfb.c	1970-01-01 01:00:00.000000000 +0100
-+++ b/drivers/video/fbdev/kgfb.c	2026-11-30 23:56:40.505526957 +0100
-@@ -0,0 +1,197 @@
++++ b/drivers/video/fbdev/kgfb.c	2026-12-01 19:03:22.915167897 +0100
+@@ -0,0 +1,244 @@
 +// SPDX-License-Identifier: GPL-2.0
 +/*
 + * kgfb: the screen of the Karabas Linux core (karabas-go-core-linux, Ф8: src/rtl/lx_video.v + lx_sram.v).
@@ -554,9 +554,56 @@ diff -Nur a/drivers/video/fbdev/kgfb.c b/drivers/video/fbdev/kgfb.c
 +	return 0;
 +}
 +
++/* 4 pixels of a glyph (bits 3..0 = left to right) -> the bytes of a word (little endian: the left pixel low) */
++static const u32 kgfb_tab[16] = {
++	0x00000000, 0xff000000, 0x00ff0000, 0xffff0000, 0x0000ff00, 0xff00ff00, 0x00ffff00, 0xffffff00,
++	0x000000ff, 0xff0000ff, 0x00ff00ff, 0xffff00ff, 0x0000ffff, 0xff00ffff, 0x00ffffff, 0xffffffff
++};
++
++/* glyphs (depth 1) at x and width multiples of 8: two words a source byte; anything else to cfb.
++ * Ф10: +3 % chars/s on tty1 against cfb_imageblit (the vt / fbcon code is the most of the time) */
++static void kgfb_imageblit(struct fb_info *info, const struct fb_image *image)
++{
++	u32 ct[16], fg, bg, eor;
++	u32 n = image->width >> 3, h = image->height, i, pitch;
++	const u8 *s = image->data;
++	u8 __iomem *row;
++
++	if (image->depth != 1 || (image->dx | image->width) & 7 ||
++	    info->state != FBINFO_STATE_RUNNING) {
++		cfb_imageblit(info, image);
++		return;
++	}
++	/* the source lines as fbcon packs them (bit_putcs, soft_cursor): bytes rounded up to the scan alignment */
++	pitch = (n + info->pixmap.scan_align - 1) & ~(info->pixmap.scan_align - 1);
++	fg = (image->fg_color & 0xff) * 0x01010101;
++	bg = (image->bg_color & 0xff) * 0x01010101;
++	eor = fg ^ bg;
++	for (i = 0; i < 16; i++)
++		ct[i] = (kgfb_tab[i] & eor) ^ bg;
++	row = info->screen_base + image->dy * KGFB_W + image->dx;
++	while (h--) {
++		u32 __iomem *d = (u32 __iomem *)row;
++		const u8 *p = s;
++
++		for (i = n; i; i--, p++, d += 2) {
++			u32 b = *p;
++
++			__raw_writel(ct[b >> 4], d);
++			__raw_writel(ct[b & 15], d + 1);
++		}
++		row += KGFB_W;
++		s += pitch;
++	}
++}
++
 +static const struct fb_ops kgfb_ops = {
 +	.owner		= THIS_MODULE,
-+	FB_DEFAULT_IOMEM_OPS,
++	__FB_DEFAULT_IOMEM_OPS_RDWR,
++	.fb_fillrect	= cfb_fillrect,
++	.fb_copyarea	= cfb_copyarea,
++	.fb_imageblit	= kgfb_imageblit,
++	__FB_DEFAULT_IOMEM_OPS_MMAP,
 +	.fb_check_var	= kgfb_check_var,
 +	.fb_setcolreg	= kgfb_setcolreg,
 +	.fb_pan_display	= kgfb_pan_display,
@@ -672,8 +719,8 @@ diff -Nur a/drivers/video/fbdev/kgfb.c b/drivers/video/fbdev/kgfb.c
 +MODULE_DESCRIPTION("Karabas Linux core screen (640x480, 8 bpp, palette, ywrap)");
 +MODULE_LICENSE("GPL");
 diff -Nur a/drivers/video/fbdev/Makefile b/drivers/video/fbdev/Makefile
---- a/drivers/video/fbdev/Makefile	2026-11-30 23:56:40.498601906 +0100
-+++ b/drivers/video/fbdev/Makefile	2026-11-30 23:56:40.530955014 +0100
+--- a/drivers/video/fbdev/Makefile	2026-12-01 19:03:22.911579559 +0100
++++ b/drivers/video/fbdev/Makefile	2026-12-01 19:03:22.923518322 +0100
 @@ -75,6 +75,7 @@
  obj-$(CONFIG_FB_PVR2)             += pvr2fb.o
  obj-$(CONFIG_FB_VOODOO1)          += sstfb.o
