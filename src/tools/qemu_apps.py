@@ -63,7 +63,9 @@ check("hev-socks5-tunnel", "hev-socks5-tunnel 2>&1", "Version: 2")
 check("mkfs.ext4","mkfs.ext4 -V 2>&1 | head -1", "mke2fs [0-9]")
 # Ф10: UTF-8 and Cyrillic (the font loads on a framebuffer only: here just the file; the keymap loads on any VT)
 check("LANG", "printf 'LANG=%s\\n' \"$LANG\"", "LANG=C.UTF-8")
-check("console font", "od -An -tx1 -N4 /etc/kbd/font.psf", "36 04 02 10")
+check("no visible bell", "bind -v | grep bell-style", "bell-style none")
+check("key repeat in /init", "grep -c softrepeat /init 2>/dev/null || echo 0", r"[1-9]")
+check("console font","od -An -tx1 -N4 /etc/kbd/font.psf", "36 04 02 10")
 # busybox dumpkmap reads back the fixed tables 0-2, 4-6, 8-10, 12 (a table the map lacks: K_NOSUCHMAP, K_HOLEs;
 # key 0 = K_HOLE of a table that loadkmap allocated, not one of the kernel defkeymap: K_ALLOCATED): its md5
 # against the same cut of our map

@@ -21,6 +21,13 @@ if [ -x "$T/bin/bash" ]; then
 	sed -i 's#^\(root:[^:]*:0:0:[^:]*:[^:]*:\).*#\1/bin/bash#' "$T/etc/passwd"
 	grep -qx /bin/bash "$T/etc/shells" || echo /bin/bash >> "$T/etc/shells"
 fi
+# Ф11: no visible bell in bash (buildroot inputrc: bell-style visible): readline flashes the whole screen
+# (ESC[?5h / ESC[?5l), fbcon redraws all 80 x 30 cells twice: a grey, slow screen at Backspace on an empty line
+if grep -q '^set bell-style' "$T/etc/inputrc" 2>/dev/null; then
+	sed -i 's/^set bell-style .*/set bell-style none/' "$T/etc/inputrc"
+else
+	echo 'set bell-style none' >> "$T/etc/inputrc"
+fi
 mkdir -p "$T/etc/profile.d" "$T/root"
 cat > "$T/etc/profile.d/karabas.sh" <<'EOI'
 # karabas (src/br/board/post-build.sh): colours, the prompt, pager and editor; for bash and the busybox ash
@@ -64,6 +71,15 @@ printf '\033[r\033[999;1H' > /dev/tty1 2>/dev/null
 # later take the font of tty1, the keymap is one for all.
 /usr/sbin/loadfont < /etc/kbd/font.psf 2>/dev/null
 /sbin/loadkmap < /etc/kbd/us-ru.kmap 2>/dev/null
+# Ф11: key repeat. The firmware sends a make code once per press (no typematic repeat): atkbd repeats in software
+# (250 ms delay, ~30/s). The serio port binds to atkbd in a work queue: wait for it (up to 2 s).
+/bin/mount -t sysfs sysfs /sys
+n=0
+while [ $n -lt 20 ]; do
+	for f in /sys/bus/serio/devices/*/softrepeat; do [ -w "$f" ] && echo 1 > "$f" && n=99; done
+	[ $n -lt 99 ] && sleep 0.1 && n=$((n + 1))
+done
+/bin/umount /sys
 if ! grep -q 'kgroot=0' /proc/cmdline; then
 	n=0
 	while [ ! -b /dev/kgblk0 ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
