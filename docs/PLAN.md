@@ -447,3 +447,13 @@ Linux на VexRiscv-SMP для LX25 реален: SoC без BIOS 35 % LUT и 80
 - busybox: `src/br/busybox.fragment` (`UNICODE_SUPPORT`, без проверки LANG, `LAST_SUPPORTED_WCHAR=0`),
   `configure.sh` ставит `BR2_PACKAGE_BUSYBOX_CONFIG_FRAGMENT_FILES`. `LANG=C.UTF-8` в `profile.d/karabas.sh`.
 - qemu_apps.py: LANG, файл шрифта, карта (`loadkmap` → `dumpkmap` совпадает с файлом), имена с кириллицей в `ls -q`.
+
+Плата (Mini G, 12-01, linux.kg 26120102 без изменений, новые linux.img + root.img):
+- tty1: кириллица (рус / укр / бел), №«»€, рамки, ░▒█, стрелки, äöü; `ls -l` с русскими именами, `LANG=C.UTF-8`;
+  mc в UTF-8 — рамки целые, кириллица в путях и именах. `▓` (U+2593) в шрифте нет — знак-заменитель.
+- Ввод (пользователь у платы): Ctrl+Shift переключает рус / лат, CapsLock в обеих, Ctrl+C в ru, F10 в mc — работают.
+  Ромб (битый UTF-8) в начале — mc был запущен на tty1 поверх getty: два читателя делили байты одной буквы;
+  после входа не повторялось.
+- Шрифт и карта — в initramfs (`linux.img`), busybox с UNICODE и `LANG` — на `root.img`: в релизе нужны оба.
+- Обновление root.img на карте дельтой: если Linux не был остановлен чисто, в образе невоспроизведённый журнал ext4,
+  и debugfs пишет мимо него → сначала `e2fsck -fy` (воспроизводит журнал), потом дельта, потом `e2fsck -fn`.

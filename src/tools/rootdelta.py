@@ -3,6 +3,8 @@
 (by content / target), missing dirs; owner and mode from the tar. Nothing is deleted. Only /bin /etc /lib /sbin /usr
 (the rest: user data, the image top level) are compared.
   rootdelta.py <old tree (debugfs rdump)> <rootfs.tar> <new tree (tar extracted)>  > cmds
+Run `e2fsck -fy <image>` BEFORE the rdump: an image of a Linux that was not shut down cleanly has a journal to replay,
+debugfs writes past it, and the replay at the next mount overwrites its changes (a new dir was lost so once).
 """
 import os, stat, sys, tarfile
 old, tarp, new = sys.argv[1:4]
