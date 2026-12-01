@@ -47,6 +47,10 @@ cat > "$T/init" <<'EOI'
 /bin/mount -t devtmpfs devtmpfs /dev
 /bin/mount -t proc proc /proc
 exec 0</dev/console 1>/dev/console 2>/dev/console
+# the boot logo keeps the top rows of tty1 out of the scroll region: fbcon then copies them (reads of the frame)
+# at each line it scrolls, 149 lines/s instead of 407 (Ф9). A full scroll region again, the cursor to the bottom
+# row; the logo scrolls away with the next lines.
+printf '\033[r\033[999;1H' > /dev/tty1 2>/dev/null
 if ! grep -q 'kgroot=0' /proc/cmdline; then
 	n=0
 	while [ ! -b /dev/kgblk0 ] && [ $n -lt 20 ]; do sleep 0.1; n=$((n + 1)); done

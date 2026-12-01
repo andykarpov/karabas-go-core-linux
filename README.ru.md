@@ -2,7 +2,7 @@
 
 [English version](README.md)
 
-Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, кэши по 4 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl, wget, ssh. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы, сеть через Wi-Fi-модуль платы (ESP8266). Экран — цветной framebuffer (8 бит на точку, 256 цветов); X и графического рабочего стола нет.
+Настоящий Linux (с MMU) на платах семейства Karabas Go (Xilinx Spartan-6 XC6SLX25): софт-процессор VexRiscv-SMP (RV32IMA, MMU Sv32, 75 МГц, двухканальные кэши по 8 КБ) запускает OpenSBI, Linux 6.12 и userland из buildroot (busybox, musl) и программы на образе диска: mc, vim, nano, less, htop, tmux, links, curl, wget, ssh. Текстовая консоль на экране и на USB-порту платы, USB-клавиатура, корневая файловая система в файле-образе на SD-карте, часы платы, сеть через Wi-Fi-модуль платы (ESP8266). Экран — цветной framebuffer (8 бит на точку, 256 цветов); X и графического рабочего стола нет.
 
 | Плата | Видео | Звук |
 |---|---|---|
