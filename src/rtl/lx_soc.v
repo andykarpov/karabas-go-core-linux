@@ -164,7 +164,7 @@ wire s_clint = p_adr[29:14] == (32'hf0010000 >> 16); // 0xf0010000..0xf001ffff
 wire s_plic = p_adr[29:20] == (32'hf0c00000 >> 22);  // 0xf0c00000..0xf0ffffff
 wire p_req = p_cyc & p_stb;
 
-VexRiscvLitexSmpCluster_R0x40f00000Cc1_Iw32Is4096Iy1_Dw32Ds4096Dy1_ITs4DTs4_Ood_Wm_Hb1 cpu (
+VexRiscvLitexSmpCluster_R0x40f00000Cc1_Iw32Is8192Iy2_Dw32Ds8192Dy2_ITs4DTs4_Ood_Wm_Hb1 cpu (
 	.debugCd_external_clk(clk),
 	.debugCd_external_reset(cpu_reset),
 	.interrupts({ 27'd0, esp_irq, blk_irq, ps2_irq, uart_irq, 1'b0 }),
