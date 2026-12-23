@@ -4,7 +4,7 @@
 #   qemu_boot.sh [images dir] [opensbi fw_dynamic.bin]
 # Interactive: QEMU_INTERACTIVE=1 qemu_boot.sh  (Ctrl-A X quits)
 set -eu
-IMG=${1:-$HOME/Downloads/linux-fpga/br-out/images}
+IMG=${1:-$HOME/Downloads/linux-fpga/br-musl/images}
 FW=${2:-$HOME/Downloads/linux-fpga/opensbi-qemu/build/platform/generic/firmware/fw_dynamic.bin}
 Q=(qemu-system-riscv32 -M virt -m ${QEMU_MEM:-32M} -smp 1 -nographic
    -cpu rv32,c=off,f=off,d=off,zba=off,zbb=off,zbc=off,zbs=off,zfa=off
